@@ -1,12 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { refreshSession, setAccessToken, getAccessToken } from '../api/client';
 import { AuthProvider, useAuth } from '../auth/AuthProvider';
 import { useConfirm } from '../components/Confirm';
 import { firstName, fmtWhen } from '../components/quiz';
 import { Button } from '../components/ui';
+import PlayerPage from '../student/PlayerPage';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -132,5 +134,98 @@ describe('useConfirm', () => {
     await userEvent.click(screen.getByRole('button', { name: 'End game' }));
     await waitFor(() => expect(got).toEqual([false, true]));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('PlayerPage linear navigation race', () => {
+  it('waits for an in-flight option save before loading the next question', async () => {
+    const now = new Date().toISOString();
+    let releaseSave!: () => void;
+    const savePending = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const path = String(url).replace('/api/v1', '');
+        const method = init?.method ?? 'GET';
+        requests.push(`${method} ${path}`);
+        const jsonRes = (body: unknown) =>
+          new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        if (path === '/attempts/att1') {
+          return jsonRes({
+            attempt_id: 'att1',
+            assignment_id: 'asg1',
+            activity_title: 'Linear quiz',
+            activity_kind: 'quiz',
+            status: 'in_progress',
+            submit_reason: null,
+            total: 2,
+            current_index: 0,
+            answered: [],
+            linear: true,
+            instant_feedback: false,
+            started_at: now,
+            deadline_at: null,
+            server_now: now,
+            violations: 0,
+            max_violations: 3,
+            require_fullscreen: false,
+            instructions: null,
+            attempt_no: 1,
+            uses_points: false,
+          });
+        }
+        if (path === '/attempts/att1/questions/0') {
+          return jsonRes({
+            index: 0,
+            total: 2,
+            question: { id: 'q1', type: 'mcq', stem: 'First?', stem_image_id: null, options: [{ id: 'a', text: 'One', image_id: null }, { id: 'b', text: 'Two', image_id: null }], marks: '1', time_limit_seconds: 30 },
+            response: null,
+            locked: false,
+            question_deadline: new Date(Date.now() + 30_000).toISOString(),
+            server_now: now,
+            feedback: null,
+          });
+        }
+        if (path === '/attempts/att1/answers/q1' && method === 'PUT') {
+          await savePending;
+          return jsonRes({ locked: false, feedback: null });
+        }
+        if (path === '/attempts/att1/questions/1') {
+          return jsonRes({
+            index: 1,
+            total: 2,
+            question: { id: 'q2', type: 'mcq', stem: 'Second?', stem_image_id: null, options: [{ id: 'c', text: 'Three', image_id: null }, { id: 'd', text: 'Four', image_id: null }], marks: '1', time_limit_seconds: 30 },
+            response: null,
+            locked: false,
+            question_deadline: new Date(Date.now() + 30_000).toISOString(),
+            server_now: now,
+            feedback: null,
+          });
+        }
+        return jsonRes({});
+      }),
+    );
+
+    const router = createMemoryRouter([{ path: '/play/:attemptId', element: <PlayerPage /> }], { initialEntries: ['/play/att1'] });
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+
+    const opt = await screen.findByRole('button', { name: 'Option 2: Two' });
+    await userEvent.click(opt);
+    await userEvent.click(screen.getByRole('button', { name: /Next/ }));
+
+    // Next-question GET must wait until the option PUT resolves.
+    await new Promise((r) => setTimeout(r, 20));
+    expect(requests).not.toContain('GET /attempts/att1/questions/1');
+
+    releaseSave();
+    expect(await screen.findByText('Second?')).toBeInTheDocument();
+    expect(requests.indexOf('PUT /attempts/att1/answers/q1')).toBeLessThan(requests.indexOf('GET /attempts/att1/questions/1'));
   });
 });

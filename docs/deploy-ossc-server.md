@@ -97,7 +97,7 @@ Copying the folder is not a backup of a running database; use `backups/` (or `su
 
 Plain HTTP on that hop is fine: TLS ends at Cloudflare, and nginx takes the visitor's address from `CF-Connecting-IP` (sign-in rate limits are per visitor, not per tunnel) and the `https` scheme from `X-Forwarded-Proto`. Recommended in Cloudflare: SSL/TLS mode **Full**, **Always Use HTTPS** on. Do not turn on Rocket Loader or HTML minification (they break the Content-Security-Policy).
 
-Browser tests (`e2e`) run only on pull requests (and by hand: Actions, CI, Run workflow); a push to `dev` / `main` reruns backend and frontend checks, then deploys.
+Browser tests (`e2e`) are run locally before pull requests (and by hand: Actions, CI, Run workflow); a push to `dev` / `main` runs backend and frontend checks, then deploys.
 
 **d. GitHub.**
 - Create the `dev` branch from `main` (staging deploys from it).

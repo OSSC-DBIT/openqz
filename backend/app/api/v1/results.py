@@ -897,9 +897,15 @@ def _xlsx(
     ws3 = wb.create_sheet(unit_words("Marks by question", pts))
     table(
         ws3,
-        ["USN / ID", "Name", *[f"Q{i + 1}" for i in range(qcount)], "Total"],
+        [
+            "USN / ID",
+            "Name",
+            *(["Name / team"] if pts else []),
+            *[f"Q{i + 1}" for i in range(qcount)],
+            "Total",
+        ],
         marks_rows,
-        [14, 26, *([7] * qcount), 9],
+        [14, 26, *([22] if pts else []), *([7] * qcount), 9],
     )
 
     q_rows = [
@@ -952,15 +958,27 @@ async def results_xlsx(
 ) -> Response:
     a = await owned(session, assignment_id, user)
     report = await build_report(session, a)
+    pts = a.activity.uses_points
     qids = [str(q.id) for q in sorted(a.activity.questions, key=lambda q: q.position)]
     best_by_student = {
         s["student_id"]: s["attempt_id"] for s in report["students"] if s["status"] == "submitted"
     }
+    best_ids = [att_id for att_id in best_by_student.values() if att_id]
+    atts_by_id = (
+        {
+            att.id: att
+            for att in (
+                await session.scalars(select(Attempt).where(Attempt.id.in_(best_ids)))
+            ).unique()
+        }
+        if best_ids
+        else {}
+    )
     marks_rows: list[list[Any]] = []
     for s in report["students"]:
-        row: list[Any] = [s["usn"], s["name"]]
+        row: list[Any] = [s["usn"], s["name"], *([s["display_name"] or ""] if pts else [])]
         att_id = best_by_student.get(s["student_id"])
-        att = await session.get(Attempt, att_id) if att_id else None
+        att = atts_by_id.get(att_id) if att_id else None
         answers = {str(x.question_id): x for x in att.answers} if att else {}
         for qid in qids:
             ans = answers.get(qid)

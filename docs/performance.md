@@ -62,7 +62,7 @@ Measured on the **production build** (`KEEP=1 SKIP_E2E=1 scripts/prod_smoke.sh`,
 
 Targets (Google "good"): LCP under 2.5 s, CLS under 0.1. All pages meet them. Before gzip was turned on, the login page downloaded 488 kB and its LCP was 3.28 s.
 
-The guide pages spend 1.7 s drawing their Mermaid diagrams on a slow phone. They are reference pages outside the quiz flow, and Mermaid is cached for a week after the first visit.
+The guide pages now serve pre-rendered SVG diagrams (`pnpm guides:diagrams` and `pnpm guides`) instead of running Mermaid in the browser, so zero diagram JavaScript is executed on load.
 
 The same script checks that OpenQZ installs as an app: manifest (name, `standalone`, `start_url`, theme colour), 192, 512 and maskable icons that load, the service worker, and that a reload while offline still shows the app.
 

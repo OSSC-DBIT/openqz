@@ -1,5 +1,6 @@
 """Rooms (join codes) and the club organiser role."""
 
+import io
 import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -292,6 +293,11 @@ async def test_club_rooms_count_in_points_and_ask_for_a_name_or_team(client: Asy
     assert "Name / team" in head and "Points" in head and "Marks" not in head
     xlsx = await client.get(f"{A}/activity-assignments/{room['id']}/results.xlsx", headers=club)
     assert xlsx.status_code == 200
+    from openpyxl import load_workbook
+
+    wb = load_workbook(io.BytesIO(xlsx.content))
+    pts_head = next(wb["Points by question"].iter_rows(max_row=1, values_only=True))
+    assert pts_head[:3] == ("USN / ID", "Name", "Name / team")
 
     # a teacher's room asks for no name: one given is ignored
     fac_room = (

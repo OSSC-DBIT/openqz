@@ -396,3 +396,32 @@ async def test_participants_tracker_and_club_integrity_log(client: AsyncClient) 
     # the teacher's view is unchanged by the club's room, and students have no tracker
     assert len((await client.get(f"{A}/participants", headers=c["fac"])).json()) == 2
     assert (await client.get(f"{A}/participants", headers=c["s1"])).status_code == 403
+
+
+def test_loadseed_uses_current_activity_sections_schema() -> None:
+    """loadseed constructs Activity without dropped semester/section_id columns."""
+    import ast
+    from pathlib import Path
+
+    from app.models import Activity, ActivityKind, ActivitySection, ActivityStatus, UserDepartment
+
+    src = (Path(__file__).resolve().parents[1] / "app" / "loadseed.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    act_calls = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "Activity"
+    ]
+    assert len(act_calls) == 1
+    kw_names = {kw.arg for kw in act_calls[0].keywords if kw.arg}
+    assert "semester" not in kw_names and "section_id" not in kw_names
+    inst = Activity(
+        owner_id=uuid.uuid4(),
+        title="Load quiz",
+        kind=ActivityKind.quiz,
+        status=ActivityStatus.published,
+    )
+    assert inst.title == "Load quiz"
+    assert "ActivitySection" in src and "UserDepartment" in src
+    assert ActivitySection.__tablename__ == "activity_sections"
+    assert UserDepartment.__tablename__ == "user_departments"

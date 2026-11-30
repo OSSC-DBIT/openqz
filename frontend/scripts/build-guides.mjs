@@ -79,6 +79,7 @@ const page = (title, body) => `<!doctype html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 <title>${title} | OpenQZ</title>
 <link rel="stylesheet" href="/guides/guides.css" />
 </head>

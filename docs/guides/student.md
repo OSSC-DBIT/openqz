@@ -128,7 +128,7 @@ If your quiz was submitted because of warnings and it was a mistake, tell your t
 
 In a live game the **question is on the big screen** and your phone shows only the coloured answers.
 
-1. Open `.../live` (or type the code in **Enter a join code** on your home page, or scan the QR code).
+1. Open `.../live` (or type the code in **Got a join code?** on your home page, or scan the QR code).
 2. Enter the 6-digit code. If you are signed in you join with your name; at open events you can join as a guest with a nickname. In a club's game everyone picks a **name or team name** (signed in, it starts with your own name).
 3. Wait for **You're in!**. The host's **instructions** (rules) appear under it while you wait. When the host starts, you get a 3-second "get ready", then tap your answer before the timer runs out. For "pick all that apply" questions, tap the answers and press **Submit**.
 4. After each question your phone turns green (**Correct!** with your points) or red. In a teacher's game, faster correct answers earn more points. In a club's game you earn the points the club set for the question, and when the club chose the speed option, a faster answer keeps more of them (all of them at once, half at the last second).

@@ -41,6 +41,7 @@ Edit each file:
 | `HTTP_PORT` | `8081` / `8082` |
 | `PUBLIC_URL` | `https://openqz.dbit.co.in` |
 | `JWT_SECRET` | `python3 -c "import secrets; print(secrets.token_urlsafe(64))"` (different per env) |
+| `DATA_KEY` | `openssl rand -base64 32` (encrypts emails, phones and import rows; required on staging and production, keep backed up apart from DB) |
 | `COOKIE_SECURE` | `true` |
 | `CORS_ORIGINS` | `https://openqz.dbit.co.in` |
 | `ALLOWED_HOSTS` | `openqz.dbit.co.in,api,nginx` |

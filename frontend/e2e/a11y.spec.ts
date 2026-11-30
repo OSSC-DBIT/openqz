@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, ADMIN_PW } from './helpers';
+import { ADMIN, ADMIN_PW, ok, PW, seedClass } from './helpers';
 
 /** Automated WCAG 2.1 AA checks (axe-core) on the main screens. */
 const STUDENT = process.env.E2E_STUDENT_EMAIL ?? 'student@openqz.dev';
@@ -82,6 +82,24 @@ test('faculty home', async ({ page }) => {
   // a quick-create tile opens the create dialog straight at the title step
   await page.getByRole('link', { name: /^Quiz/ }).click();
   await expect(page.getByRole('dialog', { name: 'New quiz' })).toBeVisible();
+});
+
+test('quiz player option tiles', async ({ page, request }) => {
+  const c = await seedClass(request);
+  const t = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.facEmail, password: PW } }));
+  const H = { Authorization: `Bearer ${t.access_token}` };
+  const act = await ok<{ id: string }>(await request.post('/api/v1/activities', { headers: H, data: { title: `A11y ${c.tag}`, kind: 'quiz', section_ids: [c.sectionId] } }));
+  await ok(
+    await request.post(`/api/v1/activities/${act.id}/questions`, {
+      headers: H,
+      data: { type: 'mcq', stem: 'Pick one option', marks: 1, options: [{ text: 'First option' }, { text: 'Second option', correct: true }] },
+    }),
+  );
+  await ok(await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], require_fullscreen: false } }));
+  await signIn(page, c.stuEmail, PW);
+  await page.locator('article', { has: page.getByRole('heading', { name: `A11y ${c.tag}` }) }).getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Option 1: First option' })).toBeVisible();
+  await audit(page);
 });
 
 /** The same checks with the phone or laptop set to dark mode (colour contrast flips with the theme). */

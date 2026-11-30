@@ -23,6 +23,7 @@ if [ ! -f "$ENVF" ]; then
   sed -e "s/^ENVIRONMENT=.*/ENVIRONMENT=production/" \
       -e "s/^DEBUG=.*/DEBUG=false/" \
       -e "s/^JWT_SECRET=.*/JWT_SECRET=$(openssl rand -hex 32)/" \
+      -e "s#^DATA_KEY=.*#DATA_KEY=$(openssl rand -base64 32)#" \
       -e "s/^HTTP_PORT=.*/HTTP_PORT=8088/" \
       -e "s#^PUBLIC_URL=.*#PUBLIC_URL=http://localhost:8088#" \
       -e "s#^CORS_ORIGINS=.*#CORS_ORIGINS=http://localhost:8088#" \

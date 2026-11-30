@@ -290,9 +290,21 @@ async def test_host_removes_a_player_in_the_middle_of_a_question(client: AsyncCl
     )
     view = (await client.get(f"{A}/live/games/{g['id']}", headers=c["fac"])).json()
     assert [p["nickname"] for p in view["players"]] == ["Asha"] and view["answered"] == 1
+    games = (await client.get(f"{A}/live/games", headers=c["fac"])).json()
+    assert next(row for row in games if row["id"] == g["id"])["players"] == 1
+    # a removed student's earlier answers also drop from counts and final question stats
+    await client.post(
+        f"{A}/live/play/{g['id']}/answer",
+        headers=c["s1"],
+        json={"index": 0, "response": {"choice": q["options"][0]["id"]}},
+    )
     # a removed student cannot join again with the code
     again = await client.post(f"{A}/live/join", headers=c["s2"], json={"code": g["code"]})
     assert again.status_code == 403 and again.json()["detail"]["code"] == "removed"
+    rev = (await client.post(f"{A}/live/games/{g['id']}/reveal", headers=c["fac"])).json()
+    assert sum(rev["counts"].values()) == 1
+    res = (await client.get(f"{A}/live/games/{g['id']}/results", headers=c["fac"])).json()
+    assert res["questions"][0]["answered"] == 1
 
 
 async def club_game(client: AsyncClient, club: dict[str, str], **extra: Any) -> dict[str, Any]:

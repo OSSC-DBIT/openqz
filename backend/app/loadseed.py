@@ -22,6 +22,7 @@ from app.models import (
     Activity,
     ActivityAssignment,
     ActivityKind,
+    ActivitySection,
     ActivityStatus,
     AssignmentTarget,
     Department,
@@ -31,6 +32,7 @@ from app.models import (
     Section,
     StudentSection,
     User,
+    UserDepartment,
 )
 
 PASSWORD = "LoadTest2026"
@@ -64,6 +66,7 @@ async def seed(n: int, out: str) -> None:
             )
             s.add(fac)
             await s.flush()
+            s.add(UserDepartment(user_id=fac.id, department_id=dept.id))
         existing = {
             u.username: u
             for u in (await s.scalars(select(User).where(User.username.like("LOAD%")))).unique()
@@ -84,6 +87,7 @@ async def seed(n: int, out: str) -> None:
                 )
                 s.add(u)
                 await s.flush()
+                s.add(UserDepartment(user_id=u.id, department_id=dept.id))
                 s.add(StudentSection(student_id=u.id, section_id=sec.id))
             students.append(u)
 
@@ -93,11 +97,10 @@ async def seed(n: int, out: str) -> None:
             kind=ActivityKind.quiz,
             status=ActivityStatus.published,
             department_id=dept.id,
-            semester=1,
-            section_id=sec.id,
         )
         s.add(act)
         await s.flush()
+        s.add(ActivitySection(activity_id=act.id, section_id=sec.id))
         for i in range(10):
             s.add(
                 Question(
@@ -117,11 +120,13 @@ async def seed(n: int, out: str) -> None:
                     rubric=[],
                 )
             )
+        t = datetime.now(UTC)
         a = ActivityAssignment(
             activity_id=act.id,
             created_by=fac.id,
-            start_at=datetime.now(UTC) - timedelta(minutes=1),
-            due_at=datetime.now(UTC) + timedelta(days=1),
+            start_at=t - timedelta(minutes=1),
+            due_at=t + timedelta(days=1),
+            start_notified_at=t,
             max_attempts=0,
             instant_feedback=False,
             max_violations=0,

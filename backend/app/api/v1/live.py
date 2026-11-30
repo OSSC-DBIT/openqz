@@ -229,8 +229,12 @@ async def host_view(session: SessionDep, game: LiveGame) -> dict[str, Any]:
         out["question"]["reveal_at"] = live.reveal_at(game, len(players), answered, last_answer_at)
         if revealed:
             rows = await session.scalars(
-                select(LiveAnswer.response).where(
-                    LiveAnswer.game_id == game.id, LiveAnswer.question_index == game.current_index
+                select(LiveAnswer.response)
+                .join(LivePlayer, LivePlayer.id == LiveAnswer.player_id)
+                .where(
+                    LiveAnswer.game_id == game.id,
+                    LiveAnswer.question_index == game.current_index,
+                    LivePlayer.removed.is_(False),
                 )
             )
             counts = {o["id"]: 0 for o in q["options"]}
@@ -254,7 +258,7 @@ async def my_games(session: SessionDep, user: CreatorUser) -> list[dict[str, Any
     if games:
         rows = await session.execute(
             select(LivePlayer.game_id, func.count())
-            .where(LivePlayer.game_id.in_([g.id for g in games]))
+            .where(LivePlayer.game_id.in_([g.id for g in games]), LivePlayer.removed.is_(False))
             .group_by(LivePlayer.game_id)
         )
         counts = {game_id: n for game_id, n in rows.all()}
@@ -325,7 +329,13 @@ async def remove_player(
 async def results(game_id: uuid.UUID, session: SessionDep, user: CreatorUser) -> dict[str, Any]:
     game = await hosted(session, game_id, user)
     players = await live.ranked(session, game)
-    answers = (await session.scalars(select(LiveAnswer).where(LiveAnswer.game_id == game.id))).all()
+    answers = (
+        await session.scalars(
+            select(LiveAnswer)
+            .join(LivePlayer, LivePlayer.id == LiveAnswer.player_id)
+            .where(LiveAnswer.game_id == game.id, LivePlayer.removed.is_(False))
+        )
+    ).all()
     by_player: dict[uuid.UUID, list[LiveAnswer]] = {}
     for a in answers:
         by_player.setdefault(a.player_id, []).append(a)
