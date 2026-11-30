@@ -189,6 +189,7 @@ interface GitHubProfile {
 
 /** Faculty advisors whose GitHub handles are fetched client-side. */
 interface FacultyInfo {
+  role: string;
   github: string;
   displayName: string;
   lines: string[];
@@ -196,6 +197,7 @@ interface FacultyInfo {
 
 const FACULTY: FacultyInfo[] = [
   {
+    role: 'Convener',
     github: 'dijju',
     displayName: 'Dr. Dheeraj D',
     lines: [
@@ -205,6 +207,7 @@ const FACULTY: FacultyInfo[] = [
     ],
   },
   {
+    role: 'Coordinator',
     github: 'Bharatha375',
     displayName: 'Mr. Bharath',
     lines: [
@@ -213,17 +216,6 @@ const FACULTY: FacultyInfo[] = [
     ],
   },
 ];
-
-/** Ensure lekhanpro always appears in the contributor list. */
-const EXTRA_CONTRIBUTORS: Person[] = [
-  { login: 'lekhanpro', name: 'Lekhan HR', avatar: 'https://github.com/lekhanpro.png', url: 'https://github.com/lekhanpro', contributions: 0 },
-];
-
-function mergeContributors(fetched: Person[]): Person[] {
-  const logins = new Set(fetched.map((p) => p.login.toLowerCase()));
-  const extras = EXTRA_CONTRIBUTORS.filter((e) => !logins.has(e.login.toLowerCase()));
-  return [...fetched, ...extras];
-}
 
 /** Fetch a GitHub user profile (avatar, display name). */
 function useGitHubProfile(username: string) {
@@ -262,14 +254,20 @@ function ContributorCard({ avatar, name, subtitle, url, delay = 0 }: { avatar: s
 function FacultyCard({ info, delay = 0 }: { info: FacultyInfo; delay?: number }) {
   const q = useGitHubProfile(info.github);
   const avatar = q.data?.avatar_url ?? `https://github.com/${info.github}.png`;
-  const name = info.displayName;
-  const url = `https://github.com/${info.github}`;
+  const url = q.data?.html_url ?? `https://github.com/${info.github}`;
+  const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <Reveal as="li" delay={delay}>
+    <Reveal delay={delay}>
       <a href={url} target="_blank" rel="noreferrer" className="flex w-52 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-56">
-        <img src={avatar} alt="" width={72} height={72} className="h-[72px] w-[72px] rounded-full" />
-        <span className="mt-3 w-full truncate font-bold">{name}</span>
+        {!imgFailed ? (
+          <img src={avatar} alt="" width={72} height={72} onError={() => setImgFailed(true)} className="h-[72px] w-[72px] rounded-full" />
+        ) : (
+          <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
+            {info.displayName.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="mt-3 w-full truncate font-bold">{info.displayName}</span>
         <span className="w-full truncate text-sm text-muted">@{info.github}</span>
         {info.lines.map((line) => (
           <span key={line} className="mt-1 w-full text-xs text-muted">{line}</span>
@@ -283,7 +281,7 @@ function FacultyCard({ info, delay = 0 }: { info: FacultyInfo; delay?: number })
  * day and keeps the pictures, so this page never calls GitHub). */
 function Contributors() {
   const q = useQuery({ queryKey: ['site', 'contributors'], queryFn: () => api<{ people: Person[] }>('/site/contributors'), staleTime: 3_600_000, retry: false });
-  const people = mergeContributors(q.data?.people ?? []);
+  const people = q.data?.people ?? [];
   return (
     <section id="contributors" aria-labelledby="contributors-title" className="scroll-mt-20 border-t border-line bg-card">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 sm:py-24">
@@ -307,11 +305,16 @@ function Contributors() {
         <Reveal className="mx-auto mt-16 max-w-2xl text-center">
           <h3 className="text-2xl font-bold leading-[1.05] tracking-tight sm:text-3xl">Faculty Advisors</h3>
         </Reveal>
-        <ul className="mt-8 flex flex-wrap justify-center gap-4">
+        <div className="mx-auto mt-10 grid max-w-xl grid-cols-1 gap-10 sm:grid-cols-2">
           {FACULTY.map((f, i) => (
-            <FacultyCard key={f.github} info={f} delay={i * 80} />
+            <div key={f.github} className="flex flex-col items-center text-center">
+              <Reveal delay={i * 80}>
+                <h4 className="mb-4 text-lg font-bold tracking-tight text-muted sm:text-xl">{f.role}</h4>
+              </Reveal>
+              <FacultyCard info={f} delay={i * 80} />
+            </div>
           ))}
-        </ul>
+        </div>
       </div>
     </section>
   );
