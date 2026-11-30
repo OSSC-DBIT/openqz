@@ -203,7 +203,6 @@ const FACULTY: FacultyInfo[] = [
     lines: [
       'Professor, Dept. of CSE',
       'SPOC - Training and Skill Development',
-      'Convener - OSSC Club',
     ],
   },
   {
@@ -212,7 +211,6 @@ const FACULTY: FacultyInfo[] = [
     displayName: 'Mr. Bharath',
     lines: [
       'Assist. Professor, Dept. of CSE',
-      'Coordinator, OSSC Club',
     ],
   },
 ];
