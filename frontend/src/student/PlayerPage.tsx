@@ -184,6 +184,8 @@ export default function PlayerPage() {
         saveTimer.current = null;
         await save(resp, false);
       }
+      // Wait for any tapped option save in flight before navigating (linear mode locks the previous question on GET).
+      await inFlight.current;
       if (i >= total) return setConfirmSubmit(true);
       await loadQuestion(i);
     },
@@ -543,7 +545,6 @@ function Answers({
             type="button"
             disabled={disabled}
             aria-pressed={picked}
-            aria-label={`Option ${i + 1}: ${o.text || 'image'}${right ? ', correct answer' : ''}`}
             data-option-index={i}
             onClick={() => {
               if (t.type === 'multi_select') {
@@ -566,11 +567,13 @@ function Answers({
             )}
             style={{ background: TILE_COLORS[i % TILE_COLORS.length] }}
           >
-            {o.image_id && <AuthImage id={o.image_id} className="max-h-28 rounded-lg" />}
-            <span>{o.text}</span>
             <span className="absolute left-2.5 top-2.5 hidden h-6 w-6 place-items-center rounded-md bg-black/20 text-xs sm:grid" aria-hidden>
               {i + 1}
             </span>
+            <span className="sr-only">Option {i + 1}: </span>
+            {o.image_id && <AuthImage id={o.image_id} className="max-h-28 rounded-lg" />}
+            <span>{o.text || <span className="sr-only">image</span>}</span>
+            {right && <span className="sr-only">, correct answer</span>}
             {t.type === 'multi_select' ? (
               <span className={cx('absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-md border-2 border-white', picked && 'bg-white')} aria-hidden>
                 {picked && <CheckCircle2 className="h-4 w-4" style={{ color: TILE_COLORS[i % TILE_COLORS.length] }} />}

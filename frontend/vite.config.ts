@@ -17,7 +17,7 @@ export default defineConfig({
     // Tunnels: any ngrok address is allowed (dev server only); add others with VITE_ALLOWED_HOSTS, comma separated.
     allowedHosts: ['.ngrok-free.dev', '.ngrok-free.app', '.ngrok.app', '.ngrok.io', ...(process.env.VITE_ALLOWED_HOSTS ?? '').split(',').filter(Boolean)],
   },
-  build: { sourcemap: true },
+  build: { sourcemap: false },
   test: {
     environment: 'happy-dom',
     setupFiles: ['src/test/setup.ts'],

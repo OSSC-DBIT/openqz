@@ -57,7 +57,10 @@ export async function mockApi(page, role) {
     if (m) return json(play(Number(m[1])));
     if (p === '/question-import/text') return json({ title: null, questions: [{ ...questions[0], needs_key: false }, { ...questions[1], options: questions[1].options.map((o) => ({ ...o, correct: false })), needs_key: true }, { ...questions[2], needs_key: false }], skipped: [{ title: 'Match the following', reason: 'Grid questions have no match here' }] });
     if (p.endsWith('/violations')) return json({ violations: 0, max: 3, submitted: false, submit_reason: null });
-    if (p === '/stats/overview' || p.startsWith('/stats')) return json({});
+    if (p === '/stats/overview') return json({ departments: 2, sections: 3, students: 62, faculty: 4, clubs: 1, activities: 5, assignments: 3, rooms: 1, live_games: 0, attempts: 41, submitted: 41, pending_grading: 0, completion: 66, avg_accuracy: 78 });
+    if (p === '/stats/departments' || p === '/stats/faculty') return json([]);
+    if (p === '/admin/stats') return json({ totals: { departments: 2, sections: 3, students: 62, faculty: 4, clubs: 1, activities: 5, assignments: 3, rooms: 1, live_games: 0, attempts: 41, submitted: 41, pending_grading: 0, completion: 66, avg_accuracy: 78 }, departments: [], faculty: [] });
+    if (p === '/users' || p === '/audit') return json({ items: [], total: 0, page: 1, size: 50 });
     return json([]);
   });
 }

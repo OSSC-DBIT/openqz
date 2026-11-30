@@ -10,7 +10,7 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer, raiseload
+from sqlalchemy.orm import defer, raiseload, selectinload
 
 from app.models import (
     Activity,
@@ -205,8 +205,18 @@ async def refresh_expired(session: AsyncSession, att: Attempt) -> Attempt:
         and att.deadline_at is not None
         and now() > att.deadline_at + GRACE
     ):
-        att = await full_attempt(session, att.id)
-        await expire_if_needed(session, att)
+        locked = await session.scalar(
+            select(Attempt)
+            .where(Attempt.id == att.id)
+            .options(selectinload(Attempt.answers))
+            .with_for_update(of=Attempt)
+            .execution_options(populate_existing=True)
+        )
+        if locked is None:
+            return att
+        att = locked
+        if not await expire_if_needed(session, att):
+            await session.commit()
     return att
 
 
