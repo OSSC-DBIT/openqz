@@ -37,4 +37,4 @@ async def site_contributors(
             await enqueue(request, "refresh_contributors")
     # the same for everyone; browsers may keep a filled list for an hour, an empty one not at all
     response.headers["Cache-Control"] = "public, max-age=3600" if people else "no-store"
-    return {"people": people, "advisors": advisors or [], "updated_at": updated_at
+    return {"people": people, "advisors": advisors or [], "updated_at": updated_at}
