@@ -171,6 +171,13 @@ function IntroVideo() {
   );
 }
 
+interface Advisor {
+  login: string;
+  name: string;
+  avatar: string | null;
+  url: string;
+}
+
 interface Person {
   login: string;
   name: string;
@@ -179,15 +186,7 @@ interface Person {
   contributions: number;
 }
 
-/** GitHub profile data fetched on the client for people who may not be repo contributors. */
-interface GitHubProfile {
-  login: string;
-  name: string | null;
-  avatar_url: string;
-  html_url: string;
-}
-
-/** Faculty advisors whose GitHub handles are fetched client-side. */
+/** Faculty advisors. Their pictures come from the server copy of their GitHub profiles. */
 interface FacultyInfo {
   role: string;
   github: string;
@@ -208,26 +207,12 @@ const FACULTY: FacultyInfo[] = [
   {
     role: 'Coordinator',
     github: 'Bharatha375',
-    displayName: 'Mr. Bharath',
+    displayName: 'Mr. Bharath A',
     lines: [
       'Assist. Professor, Dept. of CSE',
     ],
   },
 ];
-
-/** Fetch a GitHub user profile (avatar, display name). */
-function useGitHubProfile(username: string) {
-  return useQuery<GitHubProfile>({
-    queryKey: ['github-profile', username],
-    queryFn: async () => {
-      const r = await fetch(`https://api.github.com/users/${username}`);
-      if (!r.ok) throw new Error(`GitHub API ${r.status}`);
-      return r.json() as Promise<GitHubProfile>;
-    },
-    staleTime: 86_400_000,
-    retry: false,
-  });
-}
 
 /** A single contributor-style card matching the exact theme of the contributor grid. */
 function ContributorCard({ avatar, name, subtitle, url, delay = 0 }: { avatar: string | null; name: string; subtitle: string; url: string; delay?: number }) {
@@ -249,17 +234,15 @@ function ContributorCard({ avatar, name, subtitle, url, delay = 0 }: { avatar: s
 }
 
 /** A faculty advisor card: same visual style as a contributor card but with extra role lines. */
-function FacultyCard({ info, delay = 0 }: { info: FacultyInfo; delay?: number }) {
-  const q = useGitHubProfile(info.github);
-  const avatar = q.data?.avatar_url ?? `https://github.com/${info.github}.png`;
-  const url = q.data?.html_url ?? `https://github.com/${info.github}`;
+function FacultyCard({ info, advisor, delay = 0 }: { info: FacultyInfo; advisor?: Advisor; delay?: number }) {
+  const url = advisor?.url ?? `https://github.com/${info.github}`;
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
-    <Reveal delay={delay}>
-      <a href={url} target="_blank" rel="noreferrer" className="flex w-52 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-56">
-        {!imgFailed ? (
-          <img src={avatar} alt="" width={72} height={72} onError={() => setImgFailed(true)} className="h-[72px] w-[72px] rounded-full" />
+    <Reveal delay={delay} className="flex w-full flex-1 justify-center">
+      <a href={url} target="_blank" rel="noreferrer" className="flex min-h-[14.125rem] w-52 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-56">
+        {advisor?.avatar && !imgFailed ? (
+          <img src={advisor.avatar} alt="" width={72} height={72} onError={() => setImgFailed(true)} className="h-[72px] w-[72px] rounded-full" />
         ) : (
           <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
             {info.displayName.slice(0, 1).toUpperCase()}
@@ -278,8 +261,9 @@ function FacultyCard({ info, delay = 0 }: { info: FacultyInfo; delay?: number })
 /** The people who built OpenQZ, from the repository (the server refreshes the list twice a
  * day and keeps the pictures, so this page never calls GitHub). */
 function Contributors() {
-  const q = useQuery({ queryKey: ['site', 'contributors'], queryFn: () => api<{ people: Person[] }>('/site/contributors'), staleTime: 3_600_000, retry: false });
+  const q = useQuery({ queryKey: ['site', 'contributors'], queryFn: () => api<{ people: Person[]; advisors?: Advisor[] }>('/site/contributors'), staleTime: 3_600_000, retry: false });
   const people = q.data?.people ?? [];
+  const advisors = q.data?.advisors ?? [];
   return (
     <section id="contributors" aria-labelledby="contributors-title" className="scroll-mt-20 border-t border-line bg-card">
       <div className="mx-auto max-w-7xl px-4 py-16 sm:px-8 sm:py-24">
@@ -305,11 +289,11 @@ function Contributors() {
         </Reveal>
         <div className="mx-auto mt-10 grid max-w-xl grid-cols-1 gap-10 sm:grid-cols-2">
           {FACULTY.map((f, i) => (
-            <div key={f.github} className="flex flex-col items-center text-center">
+            <div key={f.github} className="flex h-full flex-col items-center text-center">
               <Reveal delay={i * 80}>
                 <h4 className="mb-4 text-lg font-bold tracking-tight text-muted sm:text-xl">{f.role}</h4>
               </Reveal>
-              <FacultyCard info={f} delay={i * 80} />
+              <FacultyCard info={f} advisor={advisors.find((x) => x.login.toLowerCase() === f.github.toLowerCase())} delay={i * 80} />
             </div>
           ))}
         </div>

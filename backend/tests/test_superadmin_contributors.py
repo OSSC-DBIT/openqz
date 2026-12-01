@@ -96,7 +96,14 @@ def test_bots_and_ai_assistants_are_not_contributors() -> None:
         return {"login": login, "type": kind}
 
     assert contributors.is_person(row("mithun"))
-    for bot in ("claude", "Claude-Code", "dependabot[bot]", "github-actions[bot]", "copilot"):
+    for bot in (
+        "claude",
+        "Claude-Code",
+        "dependabot[bot]",
+        "github-actions[bot]",
+        "copilot",
+        "osscdbit",  # the club's shared account
+    ):
         assert not contributors.is_person(row(bot)), bot
     assert not contributors.is_person(row("some-app", "Bot"))
     assert not contributors.is_person(row(""))
@@ -124,7 +131,16 @@ async def test_contributors_are_fetched_stored_and_served(
         calls.append(repo)
         return people
 
+    advisors = [
+        {
+            "login": "dijju",
+            "name": "Dheeraj D",
+            "avatar": "data:image/jpeg;base64,BBBB",
+            "url": "https://github.com/dijju",
+        }
+    ]
     monkeypatch.setattr(contributors, "fetch_contributors", fake)
+    monkeypatch.setattr(contributors, "fetch_advisors", lambda: advisors)
     monkeypatch.setattr(contributors.get_settings(), "github_repo", "OSSC-DBIT/openqz")
     async with SessionLocal() as s:
         assert await contributors.refresh(s) == 1
@@ -134,6 +150,7 @@ async def test_contributors_are_fetched_stored_and_served(
 
     got = await client.get(f"{A}/site/contributors")
     assert got.json()["people"] == people and got.json()["updated_at"]
+    assert got.json()["advisors"] == advisors
     assert "max-age" in got.headers["cache-control"]
 
     # GitHub down: the stored list stays
@@ -143,7 +160,8 @@ async def test_contributors_are_fetched_stored_and_served(
     monkeypatch.setattr(contributors, "fetch_contributors", broken)
     async with SessionLocal() as s:
         assert await contributors.refresh(s, force=True) == -1
-    assert (await client.get(f"{A}/site/contributors")).json()["people"] == people
+    kept = (await client.get(f"{A}/site/contributors")).json()
+    assert kept["people"] == people and kept["advisors"] == advisors
 
 
 async def test_an_empty_store_fills_itself_on_the_first_visit(
@@ -161,6 +179,7 @@ async def test_an_empty_store_fills_itself_on_the_first_visit(
         return [{"login": "asha", "name": "Asha", "avatar": None, "url": "u", "contributions": 1}]
 
     monkeypatch.setattr(contributors, "fetch_contributors", fake)
+    monkeypatch.setattr(contributors, "fetch_advisors", lambda: [])
     monkeypatch.setattr(contributors.get_settings(), "github_repo", "OSSC-DBIT/openqz")
     await client.get(f"{A}/site/contributors")
     await client.get(f"{A}/site/contributors")
@@ -168,3 +187,23 @@ async def test_an_empty_store_fills_itself_on_the_first_visit(
     assert [p["login"] for p in got.json()["people"]] == ["asha"]
     assert calls == ["OSSC-DBIT/openqz"]  # asked once, not on every visit
     await get_redis().delete("site:contributors:refresh")
+
+
+def test_advisors_come_from_their_github_profiles(monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+
+    def fake_get(url: str, **_: Any) -> bytes:
+        if url.startswith("https://api.github.com/users/dijju"):
+            return json.dumps(
+                {"name": "Dheeraj D", "avatar_url": "https://avatars.githubusercontent.com/u/1"}
+            ).encode()
+        if url.startswith("https://avatars.githubusercontent.com/u/1"):
+            return b"\x89PNG-bytes"
+        raise OSError("unknown profile")  # the other advisor cannot be read
+
+    monkeypatch.setattr(contributors, "_get", fake_get)
+    got = contributors.fetch_advisors(("dijju", "nobody"))
+    assert [a["login"] for a in got] == ["dijju"]  # an unreadable profile is left out
+    assert got[0]["name"] == "Dheeraj D"
+    assert got[0]["url"] == "https://github.com/dijju"
+    assert got[0]["avatar"].startswith("data:image/png;base64,")
