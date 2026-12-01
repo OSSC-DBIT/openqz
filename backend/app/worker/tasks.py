@@ -156,10 +156,11 @@ async def notify_released(ctx: dict[str, Any], assignment_id: str) -> int:
 
 
 async def refresh_contributors(ctx: dict[str, Any]) -> int:
-    """Twice a day (and when the worker starts with nothing stored): the contributor list for
-    the landing page. GitHub being down just means the stored list stays."""
+    """Twice a day (and at worker start): the contributor list for the landing page.
+    Forced so the second daily run is not skipped by the 12-hour freshness check.
+    GitHub being down just means the stored list stays."""
     async with SessionLocal() as session:
-        return await contributors.refresh(session)
+        return await contributors.refresh(session, force=True)
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
