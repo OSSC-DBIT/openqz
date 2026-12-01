@@ -23,7 +23,20 @@ MAX_PEOPLE = 60
 AVATAR_PX = 96
 MAX_AVATAR_BYTES = 200 * 1024
 # Not people: automation accounts and AI coding assistants.
-EXCLUDED_WORDS = ("claude", "copilot", "dependabot", "github-actions", "renovate", "codex", "devin")
+# "osscdbit" is the club's own shared account (github.com/osscdbit), not a person.
+EXCLUDED_WORDS = (
+    "claude",
+    "copilot",
+    "dependabot",
+    "github-actions",
+    "renovate",
+    "codex",
+    "devin",
+    "osscdbit",
+)
+# Faculty advisors shown on the landing page: GitHub handles, whose pictures are kept the same
+# way as the contributors' (they may not have committed to the repository).
+ADVISORS = ("dijju", "Bharatha375")
 
 
 def is_person(row: dict[str, Any]) -> bool:
@@ -43,6 +56,42 @@ def _get(url: str, *, accept: str = "application/vnd.github+json", limit: int = 
         return bytes(resp.read(limit + 1)[:limit])
 
 
+def _avatar_data(url: str) -> str | None:
+    """Download a GitHub avatar as a small data: URI, or None when it cannot be had."""
+    if not url.startswith("https://avatars.githubusercontent.com/"):
+        return None
+    try:
+        sep = "&" if "?" in url else "?"
+        data = _get(f"{url}{sep}s={AVATAR_PX}", accept="image/*", limit=MAX_AVATAR_BYTES)
+    except (urllib.error.URLError, OSError):
+        return None
+    kind = "png" if data[:4] == b"\x89PNG" else "jpeg"
+    return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
+
+
+def fetch_advisors(logins: tuple[str, ...] = ADVISORS) -> list[dict[str, Any]]:
+    """Blocking: run in a thread. The picture and profile name of each advisor's GitHub account.
+
+    An advisor whose profile cannot be read is left out (the page then shows initials)."""
+    out = []
+    for login in logins:
+        try:
+            profile = json.loads(_get(f"https://api.github.com/users/{login}"))
+        except (urllib.error.URLError, ValueError, OSError):
+            continue
+        if not isinstance(profile, dict):
+            continue
+        out.append(
+            {
+                "login": login,
+                "name": (str(profile.get("name") or "").strip() or login)[:80],
+                "avatar": _avatar_data(str(profile.get("avatar_url") or "")),
+                "url": f"https://github.com/{login}",
+            }
+        )
+    return out
+
+
 def fetch_contributors(repo: str) -> list[dict[str, Any]]:
     """Blocking: run in a thread. Raises on any network or GitHub problem."""
     rows = json.loads(_get(f"https://api.github.com/repos/{repo}/contributors?per_page=100"))
@@ -57,16 +106,7 @@ def fetch_contributors(repo: str) -> list[dict[str, Any]]:
             pass  # the login is a fine name
         if any(w in name.lower() for w in EXCLUDED_WORDS):
             continue
-        avatar = None
-        url = str(row.get("avatar_url") or "")
-        if url.startswith("https://avatars.githubusercontent.com/"):
-            try:
-                sep = "&" if "?" in url else "?"
-                data = _get(f"{url}{sep}s={AVATAR_PX}", accept="image/*", limit=MAX_AVATAR_BYTES)
-                kind = "png" if data[:4] == b"\x89PNG" else "jpeg"
-                avatar = f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
-            except (urllib.error.URLError, OSError):
-                avatar = None
+        avatar = _avatar_data(str(row.get("avatar_url") or ""))
         people.append(
             {
                 "login": login,
@@ -80,29 +120,51 @@ def fetch_contributors(repo: str) -> list[dict[str, Any]]:
 
 
 async def stored(session: AsyncSession) -> tuple[list[dict[str, Any]], datetime | None]:
+    people, _advisors, updated_at = await stored_all(session)
+    return people, updated_at
+
+
+async def stored_all(
+    session: AsyncSession,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]] | None, datetime | None]:
+    """Contributors, advisors (None while never fetched) and when the copy was saved."""
     row = await session.get(SiteCache, KEY)
     if row is None:
-        return [], None
-    return list(row.value.get("people", [])), row.updated_at
+        return [], None, None
+    advisors = row.value.get("advisors")
+    return (
+        list(row.value.get("people", [])),
+        list(advisors) if isinstance(advisors, list) else None,
+        row.updated_at,
+    )
 
 
 async def refresh(session: AsyncSession, *, force: bool = False) -> int:
-    """Fetch and store the list. A failed fetch keeps the list we already have.
+    """Fetch and store the lists. A failed fetch keeps the lists we already have.
 
     Returns the number of people stored, or -1 when nothing was fetched."""
     repo = get_settings().github_repo
     row = await session.get(SiteCache, KEY)
     fresh = row is not None and datetime.now(UTC) - row.updated_at < STALE_AFTER
-    if not repo or (fresh and not force):
+    # a copy saved before advisors existed has none: fetch it even though it is fresh
+    has_advisors = row is not None and isinstance(row.value.get("advisors"), list)
+    if not repo or (fresh and has_advisors and not force):
         return -1
     try:
         people = await anyio.to_thread.run_sync(fetch_contributors, repo)
     except (urllib.error.URLError, ValueError, OSError):
         return -1
+    try:
+        advisors = await anyio.to_thread.run_sync(fetch_advisors)
+    except (urllib.error.URLError, ValueError, OSError):
+        advisors = []
+    if not advisors and row is not None:
+        advisors = list(row.value.get("advisors") or [])  # keep the pictures we had
+    value = {"people": people, "advisors": advisors}
     if row is None:
-        session.add(SiteCache(key=KEY, value={"people": people}, updated_at=datetime.now(UTC)))
+        session.add(SiteCache(key=KEY, value=value, updated_at=datetime.now(UTC)))
     else:
-        row.value = {"people": people}
+        row.value = value
         row.updated_at = datetime.now(UTC)
     await session.commit()
     return len(people)
