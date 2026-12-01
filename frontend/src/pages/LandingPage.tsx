@@ -179,6 +179,102 @@ interface Person {
   contributions: number;
 }
 
+/** GitHub profile data fetched on the client for people who may not be repo contributors. */
+interface GitHubProfile {
+  login: string;
+  name: string | null;
+  avatar_url: string;
+  html_url: string;
+}
+
+/** Faculty advisors whose GitHub handles are fetched client-side. */
+interface FacultyInfo {
+  role: string;
+  github: string;
+  displayName: string;
+  lines: string[];
+}
+
+const FACULTY: FacultyInfo[] = [
+  {
+    role: 'Convener',
+    github: 'dijju',
+    displayName: 'Dr. Dheeraj D',
+    lines: [
+      'Professor, Dept. of CSE',
+      'SPOC - Training and Skill Development',
+    ],
+  },
+  {
+    role: 'Coordinator',
+    github: 'Bharatha375',
+    displayName: 'Mr. Bharath',
+    lines: [
+      'Assist. Professor, Dept. of CSE',
+    ],
+  },
+];
+
+/** Fetch a GitHub user profile (avatar, display name). */
+function useGitHubProfile(username: string) {
+  return useQuery<GitHubProfile>({
+    queryKey: ['github-profile', username],
+    queryFn: async () => {
+      const r = await fetch(`https://api.github.com/users/${username}`);
+      if (!r.ok) throw new Error(`GitHub API ${r.status}`);
+      return r.json() as Promise<GitHubProfile>;
+    },
+    staleTime: 86_400_000,
+    retry: false,
+  });
+}
+
+/** A single contributor-style card matching the exact theme of the contributor grid. */
+function ContributorCard({ avatar, name, subtitle, url, delay = 0 }: { avatar: string | null; name: string; subtitle: string; url: string; delay?: number }) {
+  return (
+    <Reveal as="li" delay={delay}>
+      <a href={url} target="_blank" rel="noreferrer" className="flex w-40 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-44">
+        {avatar ? (
+          <img src={avatar} alt="" width={72} height={72} className="h-[72px] w-[72px] rounded-full" />
+        ) : (
+          <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
+            {name.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="mt-3 w-full truncate font-bold">{name}</span>
+        <span className="w-full truncate text-sm text-muted">{subtitle}</span>
+      </a>
+    </Reveal>
+  );
+}
+
+/** A faculty advisor card: same visual style as a contributor card but with extra role lines. */
+function FacultyCard({ info, delay = 0 }: { info: FacultyInfo; delay?: number }) {
+  const q = useGitHubProfile(info.github);
+  const avatar = q.data?.avatar_url ?? `https://github.com/${info.github}.png`;
+  const url = q.data?.html_url ?? `https://github.com/${info.github}`;
+  const [imgFailed, setImgFailed] = useState(false);
+
+  return (
+    <Reveal delay={delay}>
+      <a href={url} target="_blank" rel="noreferrer" className="flex w-52 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-56">
+        {!imgFailed ? (
+          <img src={avatar} alt="" width={72} height={72} onError={() => setImgFailed(true)} className="h-[72px] w-[72px] rounded-full" />
+        ) : (
+          <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
+            {info.displayName.slice(0, 1).toUpperCase()}
+          </span>
+        )}
+        <span className="mt-3 w-full truncate font-bold">{info.displayName}</span>
+        <span className="w-full truncate text-sm text-muted">@{info.github}</span>
+        {info.lines.map((line) => (
+          <span key={line} className="mt-1 w-full text-xs text-muted">{line}</span>
+        ))}
+      </a>
+    </Reveal>
+  );
+}
+
 /** The people who built OpenQZ, from the repository (the server refreshes the list twice a
  * day and keeps the pictures, so this page never calls GitHub). */
 function Contributors() {
@@ -196,24 +292,27 @@ function Contributors() {
         {people.length > 0 ? (
           <ul className="mt-10 flex flex-wrap justify-center gap-4">
             {people.map((p, i) => (
-              <Reveal as="li" key={p.login} delay={Math.min(i, 12) * 50}>
-                <a href={p.url} target="_blank" rel="noreferrer" className="flex w-40 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-44">
-                  {p.avatar ? (
-                    <img src={p.avatar} alt="" width={72} height={72} className="h-[72px] w-[72px] rounded-full" />
-                  ) : (
-                    <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
-                      {p.name.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="mt-3 w-full truncate font-bold">{p.name}</span>
-                  <span className="w-full truncate text-sm text-muted">@{p.login}</span>
-                </a>
-              </Reveal>
+              <ContributorCard key={p.login} avatar={p.avatar} name={p.name} subtitle={`@${p.login}`} url={p.url} delay={Math.min(i, 12) * 50} />
             ))}
           </ul>
         ) : (
           <p className="mt-8 text-center text-muted">{q.isLoading ? 'Loading the list...' : 'The list of contributors will appear here shortly.'}</p>
         )}
+
+        {/* Faculty advisors */}
+        <Reveal className="mx-auto mt-16 max-w-2xl text-center">
+          <h3 className="text-2xl font-bold leading-[1.05] tracking-tight sm:text-3xl">Faculty Advisors</h3>
+        </Reveal>
+        <div className="mx-auto mt-10 grid max-w-xl grid-cols-1 gap-10 sm:grid-cols-2">
+          {FACULTY.map((f, i) => (
+            <div key={f.github} className="flex flex-col items-center text-center">
+              <Reveal delay={i * 80}>
+                <h4 className="mb-4 text-lg font-bold tracking-tight text-muted sm:text-xl">{f.role}</h4>
+              </Reveal>
+              <FacultyCard info={f} delay={i * 80} />
+            </div>
+          ))}
+        </div>
       </div>
     </section>
   );
