@@ -92,6 +92,27 @@ def fetch_advisors(logins: tuple[str, ...] = ADVISORS) -> list[dict[str, Any]]:
     return out
 
 
+def merge_advisors(
+    fresh: list[dict[str, Any]], cached: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Fresh advisors, keeping what we had when a fetch came back short.
+
+    An advisor missing from the fresh list keeps the cached entry, and a fresh entry whose
+    picture could not be downloaded keeps the cached picture."""
+    old = {str(a.get("login")): a for a in cached if isinstance(a, dict)}
+    merged = {}
+    for a in fresh:
+        login = str(a.get("login"))
+        prev = old.get(login)
+        if prev and not a.get("avatar") and prev.get("avatar"):
+            a = {**a, "avatar": prev["avatar"]}
+        merged[login] = a
+    for login, prev in old.items():
+        merged.setdefault(login, prev)
+    order = {name: i for i, name in enumerate(ADVISORS)}
+    return sorted(merged.values(), key=lambda a: order.get(str(a.get("login")), len(order)))
+
+
 def fetch_contributors(repo: str) -> list[dict[str, Any]]:
     """Blocking: run in a thread. Raises on any network or GitHub problem."""
     rows = json.loads(_get(f"https://api.github.com/repos/{repo}/contributors?per_page=100"))
@@ -158,8 +179,9 @@ async def refresh(session: AsyncSession, *, force: bool = False) -> int:
         advisors = await anyio.to_thread.run_sync(fetch_advisors)
     except (urllib.error.URLError, ValueError, OSError):
         advisors = []
-    if not advisors and row is not None:
-        advisors = list(row.value.get("advisors") or [])  # keep the pictures we had
+    if row is not None:
+        # a short or pictureless fetch must not erase the advisors and pictures we had
+        advisors = merge_advisors(advisors, list(row.value.get("advisors") or []))
     value = {"people": people, "advisors": advisors}
     if row is None:
         session.add(SiteCache(key=KEY, value=value, updated_at=datetime.now(UTC)))

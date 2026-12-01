@@ -207,3 +207,55 @@ def test_advisors_come_from_their_github_profiles(monkeypatch: pytest.MonkeyPatc
     assert got[0]["name"] == "Dheeraj D"
     assert got[0]["url"] == "https://github.com/dijju"
     assert got[0]["avatar"].startswith("data:image/png;base64,")
+
+
+def test_a_short_advisor_fetch_keeps_the_cached_entries() -> None:
+    cached = [
+        {
+            "login": "dijju",
+            "name": "Dheeraj D",
+            "avatar": "data:image/png;base64,AAAA",
+            "url": "u1",
+        },
+        {"login": "Bharatha375", "name": "B", "avatar": "data:image/png;base64,BBBB", "url": "u2"},
+    ]
+    # one advisor failed to load: the cached one stays, in the usual order
+    fresh = [
+        {"login": "dijju", "name": "Dheeraj", "avatar": "data:image/png;base64,CCCC", "url": "u1"}
+    ]
+    got = contributors.merge_advisors(fresh, cached)
+    assert [a["login"] for a in got] == ["dijju", "Bharatha375"]
+    assert got[0]["avatar"].endswith("CCCC") and got[1]["avatar"].endswith("BBBB")
+    # profile read but picture download failed: the cached picture stays, the new name is used
+    nopic = [{"login": "dijju", "name": "Dheeraj New", "avatar": None, "url": "u1"}]
+    got = contributors.merge_advisors(nopic, cached)
+    assert got[0]["name"] == "Dheeraj New" and got[0]["avatar"].endswith("AAAA")
+    # nothing cached: a missing picture stays missing
+    assert contributors.merge_advisors(nopic, [])[0]["avatar"] is None
+
+
+async def test_refresh_keeps_advisor_pictures_when_github_is_flaky(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    good = [
+        {"login": "dijju", "name": "D", "avatar": "data:image/png;base64,AAAA", "url": "u1"},
+        {"login": "Bharatha375", "name": "B", "avatar": "data:image/png;base64,BBBB", "url": "u2"},
+    ]
+    monkeypatch.setattr(contributors, "fetch_contributors", lambda repo: [])
+    monkeypatch.setattr(contributors.get_settings(), "github_repo", "OSSC-DBIT/openqz")
+    monkeypatch.setattr(contributors, "fetch_advisors", lambda: good)
+    async with SessionLocal() as s:
+        await contributors.refresh(s, force=True)
+    # next refresh: one picture fails to download, the other advisor is missing altogether
+    monkeypatch.setattr(
+        contributors,
+        "fetch_advisors",
+        lambda: [{"login": "dijju", "name": "D", "avatar": None, "url": "u1"}],
+    )
+    async with SessionLocal() as s:
+        await contributors.refresh(s, force=True)
+    async with SessionLocal() as s:
+        _people, advisors, _at = await contributors.stored_all(s)
+    assert advisors is not None
+    assert [a["login"] for a in advisors] == ["dijju", "Bharatha375"]
+    assert all(a["avatar"] for a in advisors)
