@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, ok, PW, seedClass } from './helpers';
+import { login, ok, PW, seedClass, passChecklist } from './helpers';
 
 test('a student blocked for leaving the quiz is let back in by the teacher', async ({ browser, request }) => {
   test.setTimeout(120_000);
@@ -23,6 +23,7 @@ test('a student blocked for leaving the quiz is let back in by the teacher', asy
   const s = await (await browser.newContext({ viewport: { width: 412, height: 860 }, isMobile: true, hasTouch: true })).newPage();
   await login(s, c.stuEmail);
   await s.getByRole('button', { name: 'Start' }).click();
+  await passChecklist(s);
   await expect(s.getByText('First question?')).toBeVisible();
   await s.getByRole('button', { name: 'Option 1: Yes' }).click();
   await s.evaluate(() => {

@@ -155,7 +155,7 @@
 </tr>
 <tr>
 <td><strong>Instructions</strong></td>
-<td>Optional note for the students: what to keep ready, rules, how marks are given. They read it before they start; it is also in the email and in a room&#39;s join preview.</td>
+<td>Optional note for the students: what to keep ready, rules, how marks are given. They read it in the pre-quiz checklist before they start; it is also in the email and in a room&#39;s join preview.</td>
 </tr>
 <tr>
 <td><strong>Allow late submissions</strong></td>
@@ -255,7 +255,9 @@
 <ul>
 <li><strong>Tiles:</strong> completion, average marks (with average accuracy), highest / lowest marks, how many still need marking.</li>
 <li><strong>Overview:</strong> each student&#39;s <strong>marks obtained</strong> (out of the total, with accuracy), then a grid of every student against every question: green correct, amber partly correct, red incorrect, blue to grade, grey not answered. Click a name to open the attempt.</li>
-<li><strong>Participants:</strong> each student&#39;s status, <strong>marks obtained</strong>, accuracy and flags (<em>to grade</em>, <em>late</em>, <em>N violations</em>, <em>auto-submitted</em>). <strong>View</strong> opens the full attempt.</li>
+<li><strong>Participants:</strong> each student&#39;s status, <strong>marks obtained</strong>, accuracy and flags (<em>to grade</em>, <em>late</em>, <em>N violations</em>, <em>DND confirmed</em>, <em>auto-submitted</em>). <strong>View</strong> opens the full attempt.</li>
+<li><strong>DND confirmed:</strong> before every new attempt, students go through a checklist (browser, connection, full screen, the warning limit, your instructions) and must answer <strong>Yes</strong> to &quot;Is Do Not Disturb on, with calls silenced?&quot; and tick that they read it; with <strong>No</strong> they cannot start. The answer and the time are saved with the attempt and shown in the report, in <strong>View</strong>, in the <strong>Unblock</strong> dialog and in the Excel and CSV files (<em>DND confirmed</em> column; blank for attempts started before the checklist existed). A call that covers the quiz still counts as a warning: browsers cannot tell a call from another app.</li>
+<li><strong>Dropped connections are not warnings.</strong> When a student&#39;s internet drops, their quiz pauses (the question is hidden) and carries on by itself when it is back; answers given meanwhile are kept on the device and sent on reconnect. The integrity log shows it as <em>Internet connection lost (not a warning)</em> with the seconds offline. Tab switches made while offline are sent and counted on reconnect. The timer keeps running.</li>
 <li><strong>Club rooms are a leaderboard.</strong> In a room hosted by a club organiser, <strong>Overview</strong> and <strong>Participants</strong> list the students by <strong>points</strong>, most first, with their place (<strong>#</strong>), the <strong>name or team name</strong> they gave, and the <strong>time taken</strong> from start to submit. With equal points, the quicker one ranks higher. Students still answering, and then those who have not started, come after. The Excel and CSV files keep the same order, say points and add a <strong>Name / team</strong> column. Teachers&#39; reports stay in name order.</li>
 <li><strong>Questions:</strong> accuracy per question, average marks, the correct answer (marked in green) and, for options, how many students chose each one. Low accuracy questions show what to re-teach.</li>
 <li><strong>Grading:</strong> every written answer waiting for marks. Enter marks (per criterion if there is a rubric) and optional feedback, then <strong>Save</strong>.</li>
@@ -268,7 +270,7 @@
 <li><strong>Release marks</strong>: when marks are set to &quot;when I release them&quot;.</li>
 </ul>
 <h3>Unblocking a student</h3>
-<p>When a student reaches the warning limit, their attempt is submitted automatically and the report shows a red <strong>blocked</strong> badge with an <strong>Unblock</strong> button (also inside <strong>View</strong>). If it was a mistake (a notification, a dropped connection, a student you have spoken to), press <strong>Unblock</strong>:</p>
+<p>When a student reaches the warning limit, their attempt is submitted automatically and the report shows a red <strong>blocked</strong> badge with an <strong>Unblock</strong> button (also inside <strong>View</strong>). If it was a mistake (a notification, a student you have spoken to), press <strong>Unblock</strong>:</p>
 <ul>
 <li>their answers so far are kept and the questions they had not finished open again; answers locked by a question timer or by <em>show answer after each question</em> stay locked,</li>
 <li>warnings start again from 0 (every warning stays in the integrity log),</li>
@@ -276,7 +278,7 @@
 </ul>
 <p>A student still on the results screen gets a <strong>Continue the quiz</strong> button within a few seconds; otherwise they press <strong>Resume</strong> on their home page. You cannot unblock an attempt the student submitted themselves, or one after which they already started a new attempt. Every unblock is recorded in the audit log and the report shows <em>unblocked Nx</em>.</p>
 <h2>7. Integrity log</h2>
-<p><strong>Integrity log</strong> lists every tab switch, Back press, reload or full-screen exit recorded during attempts at <strong>your</strong> activities, with the student and time. Use it with the <em>violations</em> column in the report.</p>
+<p><strong>Integrity log</strong> lists every tab switch, Back press, reload or full-screen exit recorded during attempts at <strong>your</strong> activities, with the student and time, and the times their internet dropped (logged, never counted). Use it with the <em>violations</em> column in the report.</p>
 <h2>8. Good practice</h2>
 <ul>
 <li>Use <strong>Preview</strong> before assigning.</li>

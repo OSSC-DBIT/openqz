@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api, onSessionChange, refreshSession, setAccessToken } from '../api/client';
+import { isOnline, waitOnline } from '../api/connection';
 import type { Me, TokenResponse } from '../api/types';
 
 interface AuthState {
@@ -35,9 +36,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const off = onSessionChange(apply);
-    // Restore the session from the refresh cookie on page load.
-    refreshSession().finally(() => setReady(true));
+    // Restore the session from the refresh cookie on page load. Without a network (a reload on
+    // flaky Wi-Fi in the middle of a quiz) wait for it: deciding "signed out" would send the
+    // student to the sign-in page and out of their quiz.
+    let stop = false;
+    void (async () => {
+      for (;;) {
+        const t = await refreshSession();
+        if (t || isOnline() || stop) break;
+        await waitOnline();
+      }
+      if (!stop) setReady(true);
+    })();
     return () => {
+      stop = true;
       off();
     };
   }, [apply]);

@@ -23,7 +23,7 @@ MAX_PEOPLE = 60
 AVATAR_PX = 96
 MAX_AVATAR_BYTES = 200 * 1024
 # Not people: automation accounts and AI coding assistants.
-# "osscdbit" is the club's own shared account (github.com/osscdbit), not a person.
+# "ossc": the club's own shared accounts (github.com/osscdbit, OSSC-DBIT), not people.
 EXCLUDED_WORDS = (
     "claude",
     "copilot",
@@ -32,11 +32,26 @@ EXCLUDED_WORDS = (
     "renovate",
     "codex",
     "devin",
-    "osscdbit",
+    "ossc",
 )
-# Faculty advisors shown on the landing page: GitHub handles, whose pictures are kept the same
-# way as the contributors' (they may not have committed to the repository).
-ADVISORS = ("dijju", "Bharatha375")
+# Faculty advisors on the landing page, in order. The only list: the page draws them from
+# `/site/contributors`. Their GitHub pictures are kept like the contributors' (they may not
+# have committed to the repository).
+ADVISORS: tuple[dict[str, Any], ...] = (
+    {
+        "login": "dijju",
+        "role": "Convener",
+        "name": "Dr. Dheeraj D",
+        "lines": ["Professor, Dept. of CSE", "SPOC - Training and Skill Development"],
+    },
+    {
+        "login": "Bharatha375",
+        "role": "Coordinator",
+        "name": "Mr. Bharath A",
+        "lines": ["Assist. Professor, Dept. of CSE"],
+    },
+)
+ADVISOR_LOGINS = tuple(a["login"] for a in ADVISORS)
 
 
 def is_person(row: dict[str, Any]) -> bool:
@@ -69,8 +84,8 @@ def _avatar_data(url: str) -> str | None:
     return f"data:image/{kind};base64,{base64.b64encode(data).decode()}"
 
 
-def fetch_advisors(logins: tuple[str, ...] = ADVISORS) -> list[dict[str, Any]]:
-    """Blocking: run in a thread. The picture and profile name of each advisor's GitHub account.
+def fetch_advisors(logins: tuple[str, ...] = ADVISOR_LOGINS) -> list[dict[str, Any]]:
+    """Blocking: run in a thread. The picture of each advisor's GitHub account.
 
     An advisor whose profile cannot be read is left out (the page then shows initials)."""
     out = []
@@ -81,15 +96,17 @@ def fetch_advisors(logins: tuple[str, ...] = ADVISORS) -> list[dict[str, Any]]:
             continue
         if not isinstance(profile, dict):
             continue
-        out.append(
-            {
-                "login": login,
-                "name": (str(profile.get("name") or "").strip() or login)[:80],
-                "avatar": _avatar_data(str(profile.get("avatar_url") or "")),
-                "url": f"https://github.com/{login}",
-            }
-        )
+        out.append({"login": login, "avatar": _avatar_data(str(profile.get("avatar_url") or ""))})
     return out
+
+
+def advisors_view(stored_pictures: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    """Every advisor from `ADVISORS`, with the stored picture when there is one."""
+    pics = {str(p.get("login", "")).lower(): p.get("avatar") for p in stored_pictures or []}
+    return [
+        {**a, "avatar": pics.get(a["login"].lower()), "url": f"https://github.com/{a['login']}"}
+        for a in ADVISORS
+    ]
 
 
 def fetch_contributors(repo: str) -> list[dict[str, Any]]:
@@ -154,10 +171,7 @@ async def refresh(session: AsyncSession, *, force: bool = False) -> int:
         people = await anyio.to_thread.run_sync(fetch_contributors, repo)
     except (urllib.error.URLError, ValueError, OSError):
         return -1
-    try:
-        advisors = await anyio.to_thread.run_sync(fetch_advisors)
-    except (urllib.error.URLError, ValueError, OSError):
-        advisors = []
+    advisors = await anyio.to_thread.run_sync(fetch_advisors)  # never raises
     if not advisors and row is not None:
         advisors = list(row.value.get("advisors") or [])  # keep the pictures we had
     value = {"people": people, "advisors": advisors}

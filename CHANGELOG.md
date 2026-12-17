@@ -4,7 +4,16 @@ All notable changes to OpenQZ. Format: [Keep a Changelog](https://keepachangelog
 
 ## [Unreleased]
 
+### Added
+- **Pre-quiz checklist** before every new quiz or assignment (Start on the home page, Join and start with a code): browser, connection, full screen, the warning limit, how to silence calls on this device (Android, iPhone or computer) and the teacher's instructions. The student must answer **Yes** to "Is Do Not Disturb on, with calls silenced?" and tick that they read it; **No** cannot start. Saved on the attempt (migration `0018`, `checklist_accepted_at`, `dnd_confirmed`) and shown to the teacher as **DND confirmed** in the report, the attempt view, the Unblock dialog and the Excel and CSV files.
+- **The quiz pauses when the internet drops** instead of failing: a "Connection lost: quiz paused" screen hides the question, answers are kept on the device and sent on reconnect, question loads and the submit retry by themselves. Losing the connection is logged (`offline`, with the seconds) but is never a warning; tab switches made while offline are still sent and counted.
+- **Submitting shows its progress**: "Submitting your answers..." while it is sent, and the reason with **Try again** inside the same box if it fails (before, the error showed behind the dialog). **Next** shows that the question is loading and cannot be pressed twice.
+
+### Fixed
+- A reload without a network sent the student to the sign-in page, out of their quiz; the app now waits for the connection and carries on.
+
 ### Changed
+- Landing page: the faculty advisors (handle, role, name, title lines) are listed once, in `contributors.ADVISORS`; the club's shared GitHub accounts (any login with `ossc`) and AI assistants such as Claude are not shown as contributors.
 - **Clubs count in points**: a club organiser's activities say **points** instead of marks everywhere (editor, reports, exports, the student's player, review and home, live screens). Each question's points come from a list up to 100, or **Custom...** for any value from 0 to 1000 (on each question and in **Timer / points for all**); teachers keep at most 100 marks. Migration `0017` switches what clubs made before.
 - **Club live games count the points set per question**, with or without speed: "Points per question" (`P x C`) or "faster answers keep more" (`P x C x (1 - 0.5 x t / T)`). The share dialog and the results page explain the chosen formula with an example.
 - **Names and team names**: joining a club's room or a club's live game with a code asks for a name or team name (it starts with your own name, must be free and friendly); the leaderboard, the players list and the exports show it.

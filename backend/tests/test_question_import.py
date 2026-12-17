@@ -9,7 +9,7 @@ from httpx import AsyncClient
 
 from app.models import Role
 from app.services import question_import as qi
-from tests.conftest import login, make_user
+from tests.conftest import READY, login, make_user
 from tests.test_activities import make_quiz, setup_class
 
 A = "/api/v1"
@@ -286,6 +286,6 @@ async def test_bulk_add_respects_ownership_and_locked_questions(client: AsyncCli
             f"{A}/activities/{act['id']}/assign", headers=c["fac"], json={"section_ids": [c["sec"]]}
         )
     ).json()
-    await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     locked = await client.post(url, headers=c["fac"], json={"questions": [one]})
     assert locked.status_code == 409 and locked.json()["detail"]["code"] == "has_attempts"

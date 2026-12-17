@@ -58,3 +58,26 @@ export async function login(page: Page, email: string, password = PW) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).not.toHaveURL(/\/login$/);
 }
+
+/** The pre-quiz checklist after Start (or Join and start): Do Not Disturb on, read and ticked, then start. */
+export async function passChecklist(page: Page, startLabel = 'Start') {
+  const d = page.getByRole('dialog', { name: /^Before you start/ });
+  await d.getByRole('radio', { name: 'Yes, it is on' }).check();
+  await d.getByRole('checkbox', { name: /I have read these instructions/ }).check();
+  await d.getByRole('button', { name: startLabel, exact: true }).click();
+}
+
+/** A class with a two-question quiz assigned to it (no full screen, 3 warnings allowed). */
+export async function seedQuiz(request: APIRequestContext, title: string) {
+  const c = await seedClass(request);
+  const t = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.facEmail, password: PW } }));
+  const H = { Authorization: `Bearer ${t.access_token}` };
+  const act = await ok<{ id: string }>(await request.post('/api/v1/activities', { headers: H, data: { title, kind: 'quiz', section_ids: [c.sectionId] } }));
+  for (const stem of ['First question?', 'Second question?']) {
+    await ok(await request.post(`/api/v1/activities/${act.id}/questions`, { headers: H, data: { type: 'mcq', stem, marks: 1, options: [{ text: 'Right', correct: true }, { text: 'Wrong' }] } }));
+  }
+  const asg = await ok<{ id: string }>(
+    await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], max_violations: 3, require_fullscreen: false } }),
+  );
+  return { c, H, asg };
+}

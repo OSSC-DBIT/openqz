@@ -1,3 +1,4 @@
+import { markOffline } from './connection';
 import type { Me, TokenResponse } from './types';
 
 export class ApiError extends Error {
@@ -69,7 +70,7 @@ export async function refreshSession(): Promise<TokenResponse | null> {
           if (res.status === 401 || res.status === 403) {
             accessToken = null;
             listeners.forEach((l) => l(null));
-          }
+          } else if (res.status >= 502) markOffline();
           return null;
         }
         const body = (await res.json()) as TokenResponse;
@@ -77,6 +78,7 @@ export async function refreshSession(): Promise<TokenResponse | null> {
         listeners.forEach((l) => l(body.user));
         return body;
       } catch {
+        markOffline();
         return null; // offline for a moment
       } finally {
         setTimeout(() => (refreshing = null), 0);
@@ -101,7 +103,14 @@ export async function api<T = unknown>(path: string, opts: RequestOptions = {}, 
     headers.set('Content-Type', 'application/json');
     body = JSON.stringify(opts.json);
   }
-  const res = await fetch(`/api/v1${path}`, { ...opts, headers, body, credentials: 'same-origin' });
+  let res: Response;
+  try {
+    res = await fetch(`/api/v1${path}`, { ...opts, headers, body, credentials: 'same-origin' });
+  } catch (e) {
+    if (e instanceof TypeError) markOffline(); // no network: the player pauses until it is back
+    throw e;
+  }
+  if (res.status === 502 || res.status === 504) markOffline();
 
   if (res.status === 401 && retry && !path.startsWith('/auth/')) {
     const refreshed = await refreshSession();

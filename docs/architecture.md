@@ -76,7 +76,7 @@ erDiagram
 | `activities` | owner, kind (quiz, assignment, poll, flashcards), status, department, subject, timer, `uses_points` (a club's activity, counted in points) |
 | `questions` | type, stem, options, answer key, marks, explanation, tags, timer, rubric |
 | `activity_assignments` | window, shuffle, feedback, review and marks release rules, notify, violation limit, `require_fullscreen`, `join_code`, `accepting_joins` |
-| `attempts` | student, frozen question snapshot, `deadline_at`, linear mode, late, violations, score, `needs_manual`, `unblocked_count` |
+| `attempts` | student, frozen question snapshot, `deadline_at`, linear mode, late, violations, score, `needs_manual`, `unblocked_count`, pre-quiz checklist (`checklist_accepted_at`, `dnd_confirmed`) |
 | `attempt_answers` | response, timers, locked, `submit_locked`, auto and manual score, rubric scores, feedback |
 | `integrity_events` | user, attempt, session, kind, client time, meta |
 | `media` | uploaded images: shrunk on upload to WebP, at most 1600 px, no EXIF (`services/images.py`); `GET /media/{id}` checks the user, then hands the file to the web nginx (`MEDIA_ACCEL`, internal `/_media/`), cached by browsers for a year (`immutable`) |
@@ -149,7 +149,9 @@ sequenceDiagram
     participant A as API
     participant W as Worker
     S->>P: Start
-    P->>A: POST /me/assignments/{id}/start
+    P->>S: Pre-quiz checklist (Do Not Disturb, rules, teacher's instructions)
+    S->>P: Yes, it is on + I have read this
+    P->>A: POST /me/assignments/{id}/start {checklist_accepted, dnd_confirmed}
     A-->>P: attempt state, no answer key
     opt require_fullscreen and the browser supports it
         P->>S: Full screen is required
@@ -175,7 +177,9 @@ sequenceDiagram
 - **Instant feedback:** an answer confirmed with `final: true` is graded at once and locked.
 - **Unblock:** `POST /activity-assignments/attempts/{id}/unblock` reopens an attempt whose `submit_reason` is `violations` (and only if no newer attempt exists). `attempt_answers.submit_locked` marks answers closed only by the submit, so those reopen while timer and instant-feedback locks stay; the deadline and open question timers shift by the blocked time plus `extra_minutes`; violations reset; `attempts.unblocked_count` and the audit log record it.
 - **Full screen:** `activity_assignments.require_fullscreen` (default true) makes the player hide the questions behind a gate until `document.fullscreenElement` is set, wherever the Fullscreen API exists (not on iPhone). Exits are reported as `fullscreen_exit` violations.
-- **Integrity:** the player reports tab or app switch, focus loss (over 1.5 s), Back, reload and fullscreen exit to `POST /attempts/{id}/violations`. The server counts them and auto-submits at the assignment's limit.
+- **Integrity:** the player reports tab or app switch, focus loss (over 1.5 s), Back, reload and fullscreen exit to `POST /attempts/{id}/violations`. The server counts them and auto-submits at the assignment's limit. An `offline` event (seconds without a network) is logged but never counted (`attempt_service.NOT_COUNTED`).
+- **Pre-quiz checklist:** a new attempt needs `checklist_accepted` and `dnd_confirmed` both true in the start body (409 `checklist_required` / `dnd_required`); resuming ignores them. Browsers cannot read Do Not Disturb, so it is the student's declaration, stored on the attempt and shown in the report, the attempt view, the Unblock dialog and the exports.
+- **Connection drops** (`src/api/connection.ts`): a fetch that fails without an answer (or 502/503/504) marks the app offline; `/api/v1/health` is asked every 3 s until it answers. The player then shows a pause screen over an `inert` question, retries question loads, answer saves (one at a time, kept in `sessionStorage` until the server has them) and the submit (`retrying`, which also waits out 429). Integrity events that cannot be sent wait in a `sessionStorage` queue and go on reconnect. On page load, `AuthProvider` waits for the network instead of treating a failed refresh as a sign-out, so a reload offline never lands on the sign-in page.
 
 ## Rooms (join with a code)
 

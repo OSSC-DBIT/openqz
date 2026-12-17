@@ -9,7 +9,7 @@ from typing import Any
 from httpx import AsyncClient, Response
 
 from app.models import Role
-from tests.conftest import login, make_user
+from tests.conftest import READY, login, make_user
 from tests.test_activities import A, assign, by_stem, make_quiz, setup_class
 
 REFUSED = (401, 403, 404)
@@ -32,7 +32,9 @@ async def _world(client: AsyncClient) -> dict[str, Any]:
     asg = await assign(
         client, c["fac"], act["id"], section_ids=[c["sec"]], require_fullscreen=False
     )
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
     w.update(act=act, asg=asg, att=st["attempt_id"], q0=q0)
     room = (
@@ -140,7 +142,9 @@ async def test_a_student_cannot_use_another_students_attempt(client: AsyncClient
     assert mine["status"] == "in_progress" and mine.get("violations", 0) == 0
     # a student outside the class cannot start the class assignment either
     refused(
-        await client.post(f"{A}/me/assignments/{w['asg']['id']}/start", headers=w["out"]),
+        await client.post(
+            f"{A}/me/assignments/{w['asg']['id']}/start", json=READY, headers=w["out"]
+        ),
         "outsider start",
     )
 

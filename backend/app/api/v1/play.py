@@ -117,6 +117,7 @@ def attempt_state(att: Attempt) -> dict[str, Any]:
         "max_violations": a.max_violations,
         "require_fullscreen": a.require_fullscreen,
         "instructions": a.instructions,
+        "dnd_confirmed": att.dnd_confirmed,
         "attempt_no": att.attempt_no,
         "uses_points": a.activity.uses_points,
     }
@@ -158,6 +159,8 @@ async def my_activities(session: SessionDep, user: CurrentUser) -> dict[str, lis
             "pending_grading": bool(best and best.needs_manual),
             "submitted_at": best.submitted_at if best else None,
             "uses_points": a.activity.uses_points,
+            "max_violations": a.max_violations,
+            "require_fullscreen": a.require_fullscreen,
         }
         if done and not item["can_start"]:
             completed.append(item)
@@ -168,15 +171,30 @@ async def my_activities(session: SessionDep, user: CurrentUser) -> dict[str, lis
     return {"pending": pending, "completed": completed}
 
 
+class StartIn(BaseModel):
+    """The pre-quiz checklist. Needed for a new attempt; resuming one ignores it."""
+
+    checklist_accepted: bool = False
+    # "My phone is on Do Not Disturb and calls are silenced": only Yes may start.
+    dnd_confirmed: bool = False
+
+
 @router.post("/me/assignments/{assignment_id}/start")
-async def start(assignment_id: uuid.UUID, session: SessionDep, user: CurrentUser) -> dict[str, Any]:
+async def start(
+    assignment_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    body: StartIn | None = None,
+) -> dict[str, Any]:
     _student(user)
+    ready = body or StartIn()
+    opts = {"checklist_accepted": ready.checklist_accepted, "dnd_confirmed": ready.dnd_confirmed}
     a = await session.get(ActivityAssignment, assignment_id)
     if a is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Activity not found")
     user_id = user.id
     try:
-        att = await svc.start_or_resume(session, a, user)
+        att = await svc.start_or_resume(session, a, user, **opts)
     except AttemptError as exc:
         raise http(exc) from exc
     except IntegrityError:
@@ -187,7 +205,7 @@ async def start(assignment_id: uuid.UUID, session: SessionDep, user: CurrentUser
         u2 = await session.get(User, user_id)
         assert a2 is not None and u2 is not None
         try:
-            att = await svc.start_or_resume(session, a2, u2)
+            att = await svc.start_or_resume(session, a2, u2, **opts)
         except AttemptError as exc:
             raise http(exc) from exc
     return attempt_state(att)
@@ -315,6 +333,14 @@ async def room_preview(code: str, session: SessionDep, user: CurrentUser) -> dic
     host = await session.get(User, a.activity.owner_id)
     w = svc.window(a)
     mine = next((t for t in a.targets if t.student_id == user.id), None)
+    running = next(
+        (
+            x.id
+            for x in await svc.attempts_of(session, a.id, user.id)
+            if x.status == AttemptStatus.in_progress
+        ),
+        None,
+    )
     return {
         "assignment_id": a.id,
         "title": a.activity.title,
@@ -332,6 +358,10 @@ async def room_preview(code: str, session: SessionDep, user: CurrentUser) -> dic
         # A club's room asks for a name or team name for its leaderboard.
         "ask_name": a.activity.uses_points,
         "my_name": mine.display_name if mine else None,
+        # what the pre-quiz checklist tells the student (a resumed attempt skips it)
+        "in_progress_attempt_id": running,
+        "max_violations": a.max_violations,
+        "require_fullscreen": a.require_fullscreen,
     }
 
 

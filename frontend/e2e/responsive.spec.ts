@@ -7,12 +7,12 @@ import { ADMIN, ADMIN_PW, login, ok, PW, seedClass } from './helpers';
  */
 const WIDTHS = [320, 375, 768, 1024, 1366, 1920, 2560];
 
-/** `reload: false` loads the page once and only resizes the window (the quiz player counts reloads as warnings). */
-async function fits(page: Page, path: string, ready: (p: Page) => Promise<unknown>, { reload = true, tablesFit = false } = {}) {
+/** `reload: false` loads the page once and only resizes the window (the quiz player counts reloads as warnings); `load: false` keeps the page as it is (offline). */
+async function fits(page: Page, path: string, ready: (p: Page) => Promise<unknown>, { reload = true, tablesFit = false, load = true } = {}) {
   const problems: string[] = [];
   for (const [i, width] of WIDTHS.entries()) {
     await page.setViewportSize({ width, height: width < 700 ? 800 : 900 });
-    if (reload || i === 0) await page.goto(path);
+    if (load && (reload || i === 0)) await page.goto(path);
     await ready(page);
     await page.waitForTimeout(250);
     const r = await page.evaluate(() => {
@@ -119,11 +119,23 @@ test.describe('fits every screen size', () => {
     await login(s, c.stuEmail);
     await fits(s, '/student', heading(/Hi,/));
     await fits(s, '/join', heading('Join an activity'));
+    // the pre-quiz checklist, opened from Start
+    const checklist = s.getByRole('dialog', { name: /^Before you start/ });
+    await fits(s, '/student', async (p) => {
+      await p.locator('article', { has: p.getByRole('heading', { name: /Responsive quiz/ }) }).getByRole('button', { name: 'Start', exact: true }).click();
+      await expect(checklist).toBeVisible();
+    });
+    await s.keyboard.press('Escape');
     const st = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.stuEmail, password: PW } }));
     const SH = { Authorization: `Bearer ${st.access_token}` };
-    const att = await ok<{ attempt_id?: string; id?: string }>(await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: SH }));
+    const att = await ok<{ attempt_id?: string; id?: string }>(await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: SH, data: { checklist_accepted: true, dnd_confirmed: true } }));
     const attemptId = att.attempt_id ?? att.id;
     await fits(s, `/play/${attemptId}`, (p) => expect(p.getByRole('heading', { name: /Which of these/ })).toBeVisible(), { reload: false });
+    // the pause screen while the connection is down
+    await s.context().setOffline(true);
+    await fits(s, `/play/${attemptId}`, (p) => expect(p.getByRole('alertdialog', { name: 'Connection lost: quiz paused' })).toBeVisible(), { load: false });
+    await s.context().setOffline(false);
+    await expect(s.getByRole('alertdialog')).toBeHidden({ timeout: 15_000 });
     await ok(await request.post(`/api/v1/attempts/${attemptId}/submit`, { headers: SH }));
     await fits(s, `/student/review/${attemptId}`, (p) => expect(p.getByText(/Submitted|marks/i).first()).toBeVisible());
   });

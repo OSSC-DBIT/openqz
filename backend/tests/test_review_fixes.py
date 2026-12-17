@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from app.core.db import SessionLocal
 from app.models import IntegrityEvent, Role, Section, StudentSection, User
 from app.services.export_safe import attachment, safe_cell
-from tests.conftest import login, make_user
+from tests.conftest import READY, login, make_user
 from tests.test_activities import A, assign, by_stem, make_quiz, setup_class
 
 # ---------------------------------------------------------------- deletes
@@ -71,7 +71,9 @@ async def test_results_download_with_kannada_title_and_formula_name(client: Asyn
         await s.commit()
     act = await make_quiz(client, c["fac"], title="ಗಣಿತ ಪರೀಕ್ಷೆ")
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await client.post(f"{A}/attempts/{st['attempt_id']}/submit", headers=c["s1"])
 
     csv = await client.get(f"{A}/activity-assignments/{asg['id']}/results.csv", headers=c["fac"])
@@ -174,7 +176,9 @@ async def test_odd_input_is_refused_cleanly(client: AsyncClient) -> None:
         )
     ).status_code == 400
 
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
     bad_shapes: list[dict[str, Any]] = [{"choice": ["a"]}, {"choice": {"x": 1}}, {"choices": [{}]}]
     for response in bad_shapes:
@@ -196,7 +200,9 @@ async def test_grading_messages_say_marks(client: AsyncClient) -> None:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     att = st["attempt_id"]
     open_q = next(q for q in act["questions"] if q["type"] == "open_ended")
     for i in range(st["total"]):
@@ -224,8 +230,12 @@ async def test_integrity_events_cannot_name_someone_elses_attempt(client: AsyncC
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    mine = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
-    theirs = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s2"])).json()
+    mine = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
+    theirs = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s2"])
+    ).json()
     now = datetime.now(UTC).isoformat()
     r = await client.post(
         f"{A}/integrity/events",
@@ -287,7 +297,9 @@ async def test_sweep_skips_nothing_and_submits_once(client: AsyncClient) -> None
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], time_limit_seconds=60)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     async with SessionLocal() as s:
         await s.execute(
             update(Attempt)
@@ -307,7 +319,9 @@ async def test_attempt_open_on_a_second_device_counts_one_warning(client: AsyncC
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     url = f"{A}/attempts/{st['attempt_id']}/questions/0"
 
     async def violations() -> int:
@@ -341,7 +355,9 @@ async def test_participants_tracker_and_club_integrity_log(client: AsyncClient) 
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
     await client.put(
         f"{A}/attempts/{st['attempt_id']}/answers/{q0['question']['id']}",
@@ -354,7 +370,9 @@ async def test_participants_tracker_and_club_integrity_log(client: AsyncClient) 
         json={"kind": "focus_lost", "session_id": "sess-12345678"},
     )
     await client.post(f"{A}/attempts/{st['attempt_id']}/submit", headers=c["s1"])
-    await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s2"])  # still running
+    await client.post(
+        f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s2"]
+    )  # still running
 
     people = (await client.get(f"{A}/participants", headers=c["fac"])).json()
     by_usn = {p["usn"]: p for p in people}
@@ -383,7 +401,9 @@ async def test_participants_tracker_and_club_integrity_log(client: AsyncClient) 
         await client.post(f"{A}/activities/{cact['id']}/assign", headers=club, json={"room": True})
     ).json()
     await client.post(f"{A}/join", headers=c["out"], json={"code": room["join_code"]})
-    cst = (await client.post(f"{A}/me/assignments/{room['id']}/start", headers=c["out"])).json()
+    cst = (
+        await client.post(f"{A}/me/assignments/{room['id']}/start", json=READY, headers=c["out"])
+    ).json()
     await client.post(
         f"{A}/attempts/{cst['attempt_id']}/violations",
         headers=c["out"],

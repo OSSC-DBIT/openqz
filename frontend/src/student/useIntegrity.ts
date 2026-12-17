@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { api, setPlayerSession } from '../api/client';
+import { isNetworkError, isOnline, subscribeOnline } from '../api/connection';
 
 export interface ViolationResult {
   violations: number;
@@ -17,6 +18,29 @@ const LABEL: Record<string, string> = {
   fullscreen_exit: 'You left full screen.',
   second_device: 'This quiz is open in another tab or on another device.',
 };
+
+type Queued = { kind: string; meta?: Record<string, unknown> };
+const queueKey = (attemptId: string) => `oqz-queue-${attemptId}`;
+/** Names one event, so the server can ignore it when it is sent again after a reload. */
+const newEventId = () => `e-${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
+
+function readQueue(attemptId: string): Queued[] {
+  try {
+    const raw = JSON.parse(sessionStorage.getItem(queueKey(attemptId)) ?? '[]');
+    return Array.isArray(raw) ? (raw as Queued[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeQueue(attemptId: string, items: Queued[]) {
+  try {
+    if (items.length) sessionStorage.setItem(queueKey(attemptId), JSON.stringify(items.slice(-50)));
+    else sessionStorage.removeItem(queueKey(attemptId));
+  } catch {
+    /* private mode: kept in memory only */
+  }
+}
 export const violationText = (kind: string) => LABEL[kind] ?? 'A quiz rule was broken.';
 
 const flagKey = (attemptId: string) => `oqz-active-${attemptId}`;
@@ -25,6 +49,7 @@ const flagKey = (attemptId: string) => `oqz-active-${attemptId}`;
 export function clearIntegrityFlag(attemptId: string) {
   try {
     sessionStorage.removeItem(flagKey(attemptId));
+    sessionStorage.removeItem(queueKey(attemptId));
   } catch {
     /* private mode */
   }
@@ -35,6 +60,10 @@ export function clearIntegrityFlag(attemptId: string) {
  * server, which counts violations and auto-submits at the limit. Incidents within 2 s count
  * once (a tab switch fires blur + hidden together). A focus loss shorter than 1.5 s
  * (notification shade flick) is ignored.
+ *
+ * Without a network nothing is lost: incidents wait in a queue (kept across a reload) and are
+ * sent when the connection is back, so going offline is no way round the rules. The time spent
+ * offline is sent as an `offline` event, which the server logs but never counts as a warning.
  */
 export function useIntegrity(
   attemptId: string | undefined,
@@ -61,21 +90,76 @@ export function useIntegrity(
     let blurTimer: ReturnType<typeof setTimeout> | null = null;
     let paused = false;
 
+    let queue = readQueue(attemptId);
+    const send = (item: Queued) =>
+      api<ViolationResult>(`/attempts/${attemptId}/violations`, {
+        method: 'POST',
+        json: { kind: item.kind, session_id: sessionId, meta: item.meta },
+        keepalive: true,
+      });
+    let flushing = false;
+    const flush = async () => {
+      if (flushing) return;
+      flushing = true;
+      try {
+        while (queue.length && isOnline()) {
+          const item = queue[0];
+          try {
+            const r = await send(item);
+            // an `offline` note is no warning: only tell the player if the attempt has ended
+            if (item.kind !== 'offline' || r.submitted) cb.current(item.kind, r);
+          } catch (e) {
+            if (isNetworkError(e)) return; // still offline: the next reconnect sends it
+          }
+          queue = queue.slice(1);
+          writeQueue(attemptId, queue);
+        }
+      } finally {
+        flushing = false;
+      }
+    };
+    const keep = (item: Queued) => {
+      queue = [...queue, item];
+      writeQueue(attemptId, queue);
+    };
+    // Sent at once, and kept on the device only when it could not be sent. A request cut off by
+    // a reload may still have arrived: the event id lets the server ignore the second copy.
+    const deliver = (item: Queued) => {
+      if (queue.length || !isOnline()) {
+        keep(item); // after the ones already waiting, in order
+        void flush();
+        return;
+      }
+      send(item)
+        .then((r) => cb.current(item.kind, r))
+        .catch((e) => {
+          if (isNetworkError(e)) keep(item);
+        });
+    };
+
     const report = (kind: string, meta?: Record<string, unknown>) => {
       if (paused) return;
       const now = Date.now();
       if (now - last < 2000) return;
       last = now;
-      api<ViolationResult>(`/attempts/${attemptId}/violations`, {
-        method: 'POST',
-        json: { kind, session_id: sessionId, meta },
-        keepalive: true,
-      })
-        .then((r) => cb.current(kind, r))
-        .catch(() => {
-          /* offline: the server-side deadline still applies */
-        });
+      deliver({ kind, meta: { ...meta, eid: newEventId() } });
     };
+
+    // Time without a network: logged for the teacher, not a warning.
+    let offlineSince = isOnline() ? null : Date.now();
+    const offConn = subscribeOnline(() => {
+      if (!isOnline()) {
+        offlineSince ??= Date.now();
+        return;
+      }
+      if (offlineSince !== null) {
+        const seconds = Math.round((Date.now() - offlineSince) / 1000);
+        offlineSince = null;
+        keep({ kind: 'offline', meta: { seconds, eid: newEventId() } });
+      }
+      void flush();
+    });
+    void flush(); // left from before a reload
 
     // reload / reopen mid-attempt
     try {
@@ -139,6 +223,7 @@ export function useIntegrity(
     document.addEventListener('fullscreenchange', onFs);
     window.addEventListener('oqz-integrity-pause', onPauseReq);
     return () => {
+      offConn();
       setPlayerSession(null);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('blur', onBlur);

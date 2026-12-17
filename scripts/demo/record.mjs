@@ -452,7 +452,7 @@ await scene('student', 'phone', ['rahul'], 'student', async () => {
     const t = await login(P[k].email, PW);
     const mine = await api('/me/activities', t);
     const a = mine.pending.find((x) => x.title === QUIZ);
-    const st = await api(`/me/assignments/${a.assignment_id}/start`, t, {});
+    const st = await api(`/me/assignments/${a.assignment_id}/start`, t, { checklist_accepted: true, dnd_confirmed: true });
     for (let n = 0; n < st.total; n++) {
       const q = await api(`/attempts/${st.attempt_id}/questions/${n}`, t);
       const qq = q.question ?? q;

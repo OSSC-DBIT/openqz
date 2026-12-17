@@ -8,7 +8,7 @@ from httpx import AsyncClient
 
 from app.core.db import SessionLocal
 from app.models import Attempt, Role
-from tests.conftest import login, make_user
+from tests.conftest import READY, login, make_user
 from tests.test_activities import QUESTIONS, A, by_stem, make_quiz, setup_class
 
 
@@ -39,7 +39,9 @@ async def test_faculty_room_any_student_can_join(client: AsyncClient) -> None:
 
     mine = (await client.get(f"{A}/me/activities", headers=c["out"])).json()
     assert [x["assignment_id"] for x in mine["pending"]] == [room["id"]]
-    st = (await client.post(f"{A}/me/assignments/{room['id']}/start", headers=c["out"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{room['id']}/start", json=READY, headers=c["out"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["out"])).json()
     await client.put(
         f"{A}/attempts/{st['attempt_id']}/answers/{q0['question']['id']}",
@@ -89,7 +91,7 @@ async def test_room_codes_wrong_closed_regenerated(client: AsyncClient) -> None:
     assert (await client.get(f"{A}/join/{room['join_code']}", headers=c["s2"])).status_code == 404
     # already-joined students keep access
     assert (
-        await client.post(f"{A}/me/assignments/{room['id']}/start", headers=c["s1"])
+        await client.post(f"{A}/me/assignments/{room['id']}/start", json=READY, headers=c["s1"])
     ).status_code == 200
 
 
@@ -163,7 +165,9 @@ async def test_club_role_builds_and_hosts_rooms_only(client: AsyncClient) -> Non
 
 async def _take(client: AsyncClient, h: dict[str, str], assignment_id: str, right: set[str]) -> str:
     """Start, answer every question (those in `right` correctly, the others wrongly), submit."""
-    st = (await client.post(f"{A}/me/assignments/{assignment_id}/start", headers=h)).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{assignment_id}/start", json=READY, headers=h)
+    ).json()
     att = st["attempt_id"]
     for i in range(st["total"]):
         q = (await client.get(f"{A}/attempts/{att}/questions/{i}", headers=h)).json()
@@ -274,7 +278,9 @@ async def test_club_rooms_count_in_points_and_ask_for_a_name_or_team(client: Asy
     await client.post(f"{A}/join", headers=c["s1"], json={"code": code, "name": "Ninjas Two"})
     assert (await client.get(f"{A}/join/{code}", headers=c["s1"])).json()["my_name"] == "Ninjas Two"
 
-    st = (await client.post(f"{A}/me/assignments/{room['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{room['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert st["uses_points"] is True
     mine = (await client.get(f"{A}/me/activities", headers=c["s1"])).json()
     assert mine["pending"][0]["uses_points"] is True

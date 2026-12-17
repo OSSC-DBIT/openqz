@@ -281,6 +281,16 @@ export interface MyActivity {
   submitted_at: string | null;
   uses_points: boolean;
   missed?: boolean;
+  /** Shown in the pre-quiz checklist. */
+  max_violations: number;
+  require_fullscreen: boolean;
+}
+
+/** The pre-quiz checklist sent with a new start (a resumed attempt needs none). */
+export interface StartChecklist {
+  checklist_accepted: boolean;
+  /** "My phone is on Do Not Disturb and calls are silenced": only true may start. */
+  dnd_confirmed: boolean;
 }
 
 export interface AttemptState {
@@ -301,6 +311,8 @@ export interface AttemptState {
   violations: number;
   max_violations: number;
   require_fullscreen: boolean;
+  /** The student's Do Not Disturb answer before starting (null: started before the checklist). */
+  dnd_confirmed: boolean | null;
   attempt_no: number;
   uses_points: boolean;
 }
@@ -379,6 +391,9 @@ export interface ReportStudent {
   accuracy: number | null;
   needs_manual: boolean;
   violations: number;
+  /** Answer to "Do Not Disturb is on" in the pre-quiz checklist (null: not started, or before the checklist). */
+  dnd_confirmed: boolean | null;
+  checklist_accepted_at: string | null;
   submit_reason: string | null;
   late: boolean;
   submitted_at: string | null;
@@ -501,6 +516,10 @@ export interface RoomPreview {
   ask_name: boolean;
   /** The name or team name this student gave when they joined, if any. */
   my_name: string | null;
+  /** Set when this student already has an attempt running (Continue skips the checklist). */
+  in_progress_attempt_id: string | null;
+  max_violations: number;
+  require_fullscreen: boolean;
 }
 
 // ---------------------------------------------------------------- admin statistics

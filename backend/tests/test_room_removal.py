@@ -2,6 +2,7 @@
 
 from httpx import AsyncClient
 
+from tests.conftest import READY
 from tests.test_activities import A, by_stem, make_quiz, setup_class
 
 
@@ -32,7 +33,7 @@ async def test_remove_submits_running_attempt_blocks_rejoin_and_readmit(
     ] == []
 
     # "out" is answering when the host takes them out
-    st = (await client.post(f"{A}/me/assignments/{rid}/start", headers=c["out"])).json()
+    st = (await client.post(f"{A}/me/assignments/{rid}/start", json=READY, headers=c["out"])).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["out"])).json()
     await client.put(
         f"{A}/attempts/{st['attempt_id']}/answers/{q0['question']['id']}",
@@ -57,7 +58,9 @@ async def test_remove_submits_running_attempt_blocks_rejoin_and_readmit(
     assert rid not in [x["assignment_id"] for x in mine["pending"]]
     again = await client.post(f"{A}/join", headers=c["out"], json={"code": code})
     assert again.status_code == 403 and again.json()["detail"]["code"] == "room_removed"
-    assert (await client.post(f"{A}/me/assignments/{rid}/start", headers=c["out"])).status_code in (
+    assert (
+        await client.post(f"{A}/me/assignments/{rid}/start", json=READY, headers=c["out"])
+    ).status_code in (
         403,
         404,
     )
@@ -76,7 +79,7 @@ async def test_remove_submits_running_attempt_blocks_rejoin_and_readmit(
     assert (
         await client.post(f"{A}/join", headers=c["out"], json={"code": code})
     ).status_code == 200
-    restart = await client.post(f"{A}/me/assignments/{rid}/start", headers=c["out"])
+    restart = await client.post(f"{A}/me/assignments/{rid}/start", json=READY, headers=c["out"])
     assert restart.status_code == 403 and restart.json()["detail"]["code"] == "already_taken"
     assert (
         await client.post(f"{base}/{out['student_id']}/readmit", headers=c["fac"])

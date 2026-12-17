@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN, ADMIN_PW, adminHeaders, login, ok, PW, seedClass } from './helpers';
+import { ADMIN, ADMIN_PW, adminHeaders, login, ok, PW, seedClass, passChecklist } from './helpers';
 
 /** A one-question quiz assigned to the class through the API, with the given settings. */
 async function assignQuiz(request: Parameters<typeof seedClass>[0], c: Awaited<ReturnType<typeof seedClass>>, title: string, settings: Record<string, unknown>) {
@@ -35,7 +35,7 @@ test('a scheduled activity shows as not started; instructions are read before st
   const open = page.locator('article', { has: page.getByRole('heading', { name: now }) });
   await open.getByRole('button', { name: 'Start', exact: true }).click();
   await expect(page.getByRole('dialog').getByText('Keep a calculator ready.')).toBeVisible();
-  await page.getByRole('dialog').getByRole('button', { name: 'Start now' }).click();
+  await passChecklist(page);
   await expect(page.getByText('Capital of Karnataka?')).toBeVisible();
 });
 
@@ -111,6 +111,7 @@ test('a question timer moves on by itself when time runs out', async ({ page, re
 
   await login(page, c.stuEmail);
   await page.locator('article', { has: page.getByRole('heading', { name: title }) }).getByRole('button', { name: 'Start', exact: true }).click();
+  await passChecklist(page);
   await expect(page.getByText('First timed question?')).toBeVisible();
   // touch nothing: after 5 seconds the player must show the next question on its own
   await expect(page.getByText('Second timed question?')).toBeVisible({ timeout: 15_000 });
@@ -161,6 +162,7 @@ test('a custom question time is set on the clock; the answer box stays readable 
   await page.emulateMedia({ colorScheme: 'dark' });
   await login(page, c.stuEmail);
   await page.locator('article', { has: page.getByRole('heading', { name: title }) }).getByRole('button', { name: 'Start', exact: true }).click();
+  await passChecklist(page);
   const box = page.getByLabel('Your answer');
   await box.fill('A function that calls itself');
   const seen = await box.evaluate((el) => {

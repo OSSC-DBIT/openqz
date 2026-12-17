@@ -813,6 +813,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -839,6 +840,7 @@
           },
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           },
@@ -857,6 +859,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -2626,6 +2629,23 @@
         ],
         "title": "ShowAnswers",
         "type": "string"
+      },
+      "StartIn": {
+        "description": "The pre-quiz checklist. Needed for a new attempt; resuming one ignores it.",
+        "properties": {
+          "checklist_accepted": {
+            "default": false,
+            "title": "Checklist Accepted",
+            "type": "boolean"
+          },
+          "dnd_confirmed": {
+            "default": false,
+            "title": "Dnd Confirmed",
+            "type": "boolean"
+          }
+        },
+        "title": "StartIn",
+        "type": "object"
       },
       "StatsOut": {
         "properties": {
@@ -8502,6 +8522,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/StartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

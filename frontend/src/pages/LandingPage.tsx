@@ -171,9 +171,12 @@ function IntroVideo() {
   );
 }
 
+/** A faculty advisor: the list is kept on the server (`contributors.ADVISORS`), with the GitHub picture. */
 interface Advisor {
   login: string;
+  role: string;
   name: string;
+  lines: string[];
   avatar: string | null;
   url: string;
 }
@@ -186,41 +189,14 @@ interface Person {
   contributions: number;
 }
 
-/** Faculty advisors. Their pictures come from the server copy of their GitHub profiles. */
-interface FacultyInfo {
-  role: string;
-  github: string;
-  displayName: string;
-  lines: string[];
-}
-
-const FACULTY: FacultyInfo[] = [
-  {
-    role: 'Convener',
-    github: 'dijju',
-    displayName: 'Dr. Dheeraj D',
-    lines: [
-      'Professor, Dept. of CSE',
-      'SPOC - Training and Skill Development',
-    ],
-  },
-  {
-    role: 'Coordinator',
-    github: 'Bharatha375',
-    displayName: 'Mr. Bharath A',
-    lines: [
-      'Assist. Professor, Dept. of CSE',
-    ],
-  },
-];
-
 /** A single contributor-style card matching the exact theme of the contributor grid. */
 function ContributorCard({ avatar, name, subtitle, url, delay = 0 }: { avatar: string | null; name: string; subtitle: string; url: string; delay?: number }) {
+  const [imgFailed, setImgFailed] = useState(false);
   return (
     <Reveal as="li" delay={delay}>
       <a href={url} target="_blank" rel="noreferrer" className="flex w-40 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-44">
-        {avatar ? (
-          <img src={avatar} alt="" width={72} height={72} className="h-[72px] w-[72px] rounded-full" />
+        {avatar && !imgFailed ? (
+          <img src={avatar} alt="" width={72} height={72} onError={() => setImgFailed(true)} className="h-[72px] w-[72px] rounded-full" />
         ) : (
           <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
             {name.slice(0, 1).toUpperCase()}
@@ -234,23 +210,22 @@ function ContributorCard({ avatar, name, subtitle, url, delay = 0 }: { avatar: s
 }
 
 /** A faculty advisor card: same visual style as a contributor card but with extra role lines. */
-function FacultyCard({ info, advisor, delay = 0 }: { info: FacultyInfo; advisor?: Advisor; delay?: number }) {
-  const url = advisor?.url ?? `https://github.com/${info.github}`;
+function FacultyCard({ advisor, delay = 0 }: { advisor: Advisor; delay?: number }) {
   const [imgFailed, setImgFailed] = useState(false);
 
   return (
     <Reveal delay={delay} className="flex w-full flex-1 justify-center">
-      <a href={url} target="_blank" rel="noreferrer" className="flex min-h-[14.125rem] w-52 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-56">
-        {advisor?.avatar && !imgFailed ? (
+      <a href={advisor.url} target="_blank" rel="noreferrer" className="flex min-h-[14.125rem] w-52 flex-col items-center rounded-lg border border-edge bg-surface p-5 text-center transition-colors duration-200 hover:border-brand-600 sm:w-56">
+        {advisor.avatar && !imgFailed ? (
           <img src={advisor.avatar} alt="" width={72} height={72} onError={() => setImgFailed(true)} className="h-[72px] w-[72px] rounded-full" />
         ) : (
           <span className="grid h-[72px] w-[72px] place-items-center rounded-full bg-brand-600 text-2xl font-bold text-white" aria-hidden>
-            {info.displayName.slice(0, 1).toUpperCase()}
+            {advisor.name.replace(/^(Dr|Mr|Ms|Mrs|Prof)\.?\s+/i, '').slice(0, 1).toUpperCase()}
           </span>
         )}
-        <span className="mt-3 w-full truncate font-bold">{info.displayName}</span>
-        <span className="w-full truncate text-sm text-muted">@{info.github}</span>
-        {info.lines.map((line) => (
+        <span className="mt-3 w-full truncate font-bold">{advisor.name}</span>
+        <span className="w-full truncate text-sm text-muted">@{advisor.login}</span>
+        {advisor.lines.map((line) => (
           <span key={line} className="mt-1 w-full text-xs text-muted">{line}</span>
         ))}
       </a>
@@ -284,19 +259,23 @@ function Contributors() {
         )}
 
         {/* Faculty advisors */}
+        {advisors.length > 0 && (
+          <>
         <Reveal className="mx-auto mt-16 max-w-2xl text-center">
           <h3 className="text-2xl font-bold leading-[1.05] tracking-tight sm:text-3xl">Faculty Advisors</h3>
         </Reveal>
         <div className="mx-auto mt-10 grid max-w-xl grid-cols-1 gap-10 sm:grid-cols-2">
-          {FACULTY.map((f, i) => (
-            <div key={f.github} className="flex h-full flex-col items-center text-center">
+          {advisors.map((a, i) => (
+            <div key={a.login} className="flex h-full flex-col items-center text-center">
               <Reveal delay={i * 80}>
-                <h4 className="mb-4 text-lg font-bold tracking-tight text-muted sm:text-xl">{f.role}</h4>
+                <h4 className="mb-4 text-lg font-bold tracking-tight text-muted sm:text-xl">{a.role}</h4>
               </Reveal>
-              <FacultyCard info={f} advisor={advisors.find((x) => x.login.toLowerCase() === f.github.toLowerCase())} delay={i * 80} />
+              <FacultyCard advisor={a} delay={i * 80} />
             </div>
           ))}
         </div>
+          </>
+        )}
       </div>
     </section>
   );

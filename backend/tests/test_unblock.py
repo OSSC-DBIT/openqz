@@ -7,7 +7,7 @@ from sqlalchemy import select, update
 
 from app.core.db import SessionLocal
 from app.models import Attempt, AuditLog, Role
-from tests.conftest import login, make_user
+from tests.conftest import READY, login, make_user
 from tests.test_activities import A, assign, by_stem, make_quiz, setup_class
 
 V = {"kind": "visibility_hidden", "session_id": "sess-12345678"}
@@ -24,7 +24,9 @@ async def test_unblock_reopens_attempt_and_gives_time_back(client: AsyncClient) 
     asg = await assign(
         client, c["fac"], act["id"], section_ids=[c["sec"]], max_violations=2, instant_feedback=True
     )
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     aid = st["attempt_id"]
 
     # Q1 answered with instant feedback (locked for good), Q2 only autosaved
@@ -121,7 +123,9 @@ async def test_unblock_rules(client: AsyncClient) -> None:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], max_violations=1)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     aid = st["attempt_id"]
     url = f"{A}/activity-assignments/attempts/{aid}/unblock"
 
@@ -141,11 +145,13 @@ async def test_unblock_rules(client: AsyncClient) -> None:
     ).status_code == 422
 
     # no retakes: the student cannot start a fresh attempt, only the teacher can reopen this one
-    again = await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    again = await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     assert again.status_code == 403 and again.json()["detail"]["code"] == "already_taken"
 
     # a manual submit can never be reopened
-    st2 = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s2"])).json()
+    st2 = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s2"])
+    ).json()
     await client.post(f"{A}/attempts/{st2['attempt_id']}/submit", headers=c["s2"])
     r = await client.post(
         f"{A}/activity-assignments/attempts/{st2['attempt_id']}/unblock", headers=c["fac"], json={}
