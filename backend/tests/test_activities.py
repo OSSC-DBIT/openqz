@@ -9,7 +9,7 @@ from sqlalchemy import update
 
 from app.core.db import SessionLocal
 from app.models import Attempt, AttemptAnswer, Role, Section, StudentSection
-from tests.conftest import login, make_user
+from tests.conftest import READY, login, make_user
 
 A = "/api/v1"
 
@@ -207,13 +207,17 @@ async def test_full_loop_grading_review_results(client: AsyncClient) -> None:
     assert mine["pending"][0]["assignment_id"] == asg["id"]
     assert (await client.get(f"{A}/me/activities", headers=c["out"])).json()["pending"] == []
     assert (
-        await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["out"])
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["out"])
     ).status_code == 403
 
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert st["total"] == 6 and st["status"] == "in_progress"
     # resuming returns the same attempt
-    again = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    again = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert again["attempt_id"] == st["attempt_id"]
 
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
@@ -302,7 +306,7 @@ async def test_full_loop_grading_review_results(client: AsyncClient) -> None:
     mine = (await client.get(f"{A}/me/activities", headers=c["s1"])).json()
     assert mine["completed"][0]["attempts_left"] == 0
     assert (
-        await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     ).status_code == 403
 
 
@@ -318,7 +322,9 @@ async def test_release_modes_and_hidden_answers(client: AsyncClient) -> None:
         show_answers="never",
         instant_feedback=False,
     )
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
     r = (
         await client.put(
@@ -343,7 +349,9 @@ async def test_activity_timer_auto_submits(client: AsyncClient) -> None:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"], time_limit_seconds=600)
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert st["deadline_at"] is not None
     async with SessionLocal() as s:
         await s.execute(
@@ -360,7 +368,7 @@ async def test_sweeper_submits_abandoned_attempts(client: AsyncClient) -> None:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"], time_limit_seconds=60)
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     async with SessionLocal() as s:
         await s.execute(
             update(Attempt).values(deadline_at=datetime.now(UTC) - timedelta(minutes=5))
@@ -376,7 +384,9 @@ async def test_question_timer_linear_mode(client: AsyncClient) -> None:
         f"{A}/activities/{act['id']}/apply-all", headers=c["fac"], json={"time_limit_seconds": 20}
     )
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], instant_feedback=False)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert st["linear"] is True
     aid = st["attempt_id"]
     q0 = (await client.get(f"{A}/attempts/{aid}/questions/0", headers=c["s1"])).json()
@@ -417,7 +427,9 @@ async def test_violations_auto_submit(client: AsyncClient) -> None:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], max_violations=2)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     v = {"kind": "visibility_hidden", "session_id": "sess-12345678"}
     r1 = (
         await client.post(f"{A}/attempts/{st['attempt_id']}/violations", headers=c["s1"], json=v)
@@ -450,7 +462,7 @@ async def test_windows_late_and_single_attempt(client: AsyncClient) -> None:
         section_ids=[c["sec"]],
         start_at=(datetime.now(UTC) + timedelta(hours=1)).isoformat(),
     )
-    r = await client.post(f"{A}/me/assignments/{future['id']}/start", headers=c["s1"])
+    r = await client.post(f"{A}/me/assignments/{future['id']}/start", json=READY, headers=c["s1"])
     assert r.json()["detail"]["code"] == "not_started"
 
     past = dict(
@@ -458,19 +470,21 @@ async def test_windows_late_and_single_attempt(client: AsyncClient) -> None:
         due_at=(datetime.now(UTC) - timedelta(days=1)).isoformat(),
     )
     closed = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], **past)
-    assert (await client.post(f"{A}/me/assignments/{closed['id']}/start", headers=c["s1"])).json()[
-        "detail"
-    ]["code"] == "closed"
+    assert (
+        await client.post(f"{A}/me/assignments/{closed['id']}/start", json=READY, headers=c["s1"])
+    ).json()["detail"]["code"] == "closed"
     mine = (await client.get(f"{A}/me/activities", headers=c["s1"])).json()
     assert any(x.get("missed") for x in mine["completed"])
 
     late = await assign(
         client, c["fac"], act["id"], section_ids=[c["sec"]], allow_late=True, max_attempts=5, **past
     )
-    st = (await client.post(f"{A}/me/assignments/{late['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{late['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await client.post(f"{A}/attempts/{st['attempt_id']}/submit", headers=c["s1"])
     # no retakes, even if a client asks for more attempts
-    again = await client.post(f"{A}/me/assignments/{late['id']}/start", headers=c["s1"])
+    again = await client.post(f"{A}/me/assignments/{late['id']}/start", json=READY, headers=c["s1"])
     assert again.status_code == 403 and again.json()["detail"]["code"] == "already_taken"
     mine = (await client.get(f"{A}/me/activities", headers=c["s1"])).json()
     card = next(x for x in mine["completed"] if x["assignment_id"] == late["id"])
@@ -494,7 +508,9 @@ async def test_shuffle_keeps_scoring_correct(client: AsyncClient) -> None:
         shuffle_options=True,
         instant_feedback=False,
     )
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await answer_all_correctly(client, c["s1"], st["attempt_id"], 6)
     rv = (await client.post(f"{A}/attempts/{st['attempt_id']}/submit", headers=c["s1"])).json()
     assert Decimal(rv["score"]) == 5  # all objective right; justify/open pending
@@ -523,7 +539,9 @@ async def test_poll_distribution(client: AsyncClient) -> None:
     assert bad.status_code == 400
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
     for h in (c["s1"], c["s2"]):
-        st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=h)).json()
+        st = (
+            await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=h)
+        ).json()
         q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=h)).json()
         await client.put(
             f"{A}/attempts/{st['attempt_id']}/answers/{q0['question']['id']}",
@@ -558,7 +576,9 @@ async def test_flashcards_need_back_and_show_it(client: AsyncClient) -> None:
         json={"type": "open_ended", "stem": "TCP", "explanation": "Transmission Control Protocol"},
     )
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     card = (
         await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])
     ).json()
@@ -659,7 +679,9 @@ async def test_violation_after_manual_submit_is_not_a_violation_submit(client: A
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], max_violations=1)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert (
         await client.post(f"{A}/attempts/{st['attempt_id']}/submit", headers=c["s1"])
     ).status_code == 200

@@ -1,7 +1,9 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock, Flame, Maximize, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, ChevronRight, Clock, Flame, Loader2, Maximize, WifiOff, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router';
 import { ApiError, api } from '../api/client';
+import { retrying, useOnline } from '../api/connection';
 import type { AttemptState, Feedback, PlayQuestion } from '../api/types';
 import { AuthImage, TILE_COLORS, fmtClock } from '../components/quiz';
 import { Button, Spinner, cx } from '../components/ui';
@@ -51,6 +53,53 @@ function FullscreenGate() {
   );
 }
 
+/**
+ * The internet dropped: the questions stay hidden until it is back (a quiz that carries on
+ * offline could be answered from a search engine on another app). Answers given so far are kept
+ * on the device and sent on reconnect; the activity timer is the server's and keeps running.
+ */
+function OfflinePause() {
+  // Outside the player (a portal): the player is made inert underneath, so screen readers and
+  // the keyboard cannot reach the hidden question either.
+  return createPortal(
+    <div role="alertdialog" aria-modal="true" aria-labelledby="offline-title" aria-describedby="offline-text" className="fixed inset-0 z-[60] grid place-items-center bg-[#2b0e1e] p-6 text-center text-white">
+      <div className="max-w-md">
+        <WifiOff className="mx-auto h-12 w-12 text-brand-200" aria-hidden />
+        <h2 id="offline-title" className="mt-4 text-2xl font-extrabold">
+          Connection lost: quiz paused
+        </h2>
+        <p id="offline-text" className="mt-2 text-white/80">
+          Your answers so far are kept and will be sent as soon as you are back online. The quiz carries on by itself. Do not reload or close this page. The timer keeps running.
+        </p>
+        <p className="mt-5 flex items-center justify-center gap-2 text-sm font-semibold text-white/70">
+          <Spinner /> Trying to reconnect...
+        </p>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+// Answers not yet saved on the server, kept per tab so a reload while offline loses nothing.
+type Pending = Record<string, { response: Resp; final: boolean }>;
+const pendingKey = (attemptId: string) => `oqz-answers-${attemptId}`;
+function readPending(attemptId: string): Pending {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(pendingKey(attemptId)) ?? '{}');
+    return v && typeof v === 'object' ? (v as Pending) : {};
+  } catch {
+    return {};
+  }
+}
+function writePending(attemptId: string, p: Pending) {
+  try {
+    if (Object.keys(p).length) sessionStorage.setItem(pendingKey(attemptId), JSON.stringify(p));
+    else sessionStorage.removeItem(pendingKey(attemptId));
+  } catch {
+    /* private mode */
+  }
+}
+
 function useNow(offsetMs: number) {
   const [now, setNow] = useState(() => Date.now() + offsetMs);
   useEffect(() => {
@@ -71,15 +120,23 @@ export default function PlayerPage() {
   const [warning, setWarning] = useState<{ text: string; count: number; max: number } | null>(null);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Why the last submit did not go through (shown inside the Submit dialog, not behind it).
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  // Moving to another question: the Next / Back buttons show it and cannot be pressed twice.
+  const [moving, setMoving] = useState(false);
   const [streak, setStreak] = useState(0);
   const [offset, setOffset] = useState(0);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const now = useNow(offset);
   const isFs = useIsFullscreen();
+  const online = useOnline();
 
   const finish = useCallback(
     (reason?: string) => {
-      if (attemptId) clearIntegrityFlag(attemptId);
+      if (attemptId) {
+        clearIntegrityFlag(attemptId);
+        writePending(attemptId, {});
+      }
       if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
       nav(`/student/review/${attemptId}${reason ? `?reason=${reason}` : ''}`, { replace: true });
     },
@@ -97,7 +154,7 @@ export default function PlayerPage() {
   const loadQuestion = useCallback(
     async (index: number) => {
       try {
-        const data = await api<PlayQuestion>(`/attempts/${attemptId}/questions/${index}`);
+        const data = await retrying(() => api<PlayQuestion>(`/attempts/${attemptId}/questions/${index}`));
         setOffset(Date.parse(data.server_now) - Date.now());
         setQ(data);
         setResp(data.response);
@@ -111,16 +168,30 @@ export default function PlayerPage() {
     [attemptId, handleErr],
   );
 
-  // initial load
+  // initial load (after a reload, answers that never reached the server go first)
   useEffect(() => {
-    api<AttemptState>(`/attempts/${attemptId}`)
-      .then((s) => {
+    let stop = false;
+    void (async () => {
+      try {
+        const s = await retrying(() => api<AttemptState>(`/attempts/${attemptId}`));
+        if (stop) return;
         if (s.status === 'submitted') return finish();
+        const left = readPending(attemptId ?? '');
+        for (const [qid, a] of Object.entries(left)) {
+          await retrying(() => api(`/attempts/${attemptId}/answers/${qid}`, { method: 'PUT', json: a })).catch(() => {});
+        }
+        writePending(attemptId ?? '', {});
+        if (stop) return;
         setOffset(Date.parse(s.server_now) - Date.now());
-        setState(s);
+        setState(Object.keys(left).length ? await retrying(() => api<AttemptState>(`/attempts/${attemptId}`)) : s);
         void loadQuestion(s.current_index);
-      })
-      .catch(handleErr);
+      } catch (e) {
+        handleErr(e);
+      }
+    })();
+    return () => {
+      stop = true;
+    };
   }, [attemptId, finish, handleErr, loadQuestion]);
 
   useIntegrity(attemptId, !!state && state.status === 'in_progress' && state.activity_kind !== 'flashcards', (kind, r) => {
@@ -129,25 +200,46 @@ export default function PlayerPage() {
     setWarning({ text: violationText(kind), count: r.violations, max: r.max });
   });
 
+  // Saves run one after the other, so a save held back by a dropped connection can never land
+  // after (and overwrite) a newer answer to the same question.
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
   const save = useCallback(
-    async (response: Resp, final: boolean) => {
-      if (!q) return;
-      try {
-        const r = await api<{ locked: boolean; feedback: Feedback | null }>(`/attempts/${attemptId}/answers/${q.question.id}`, {
-          method: 'PUT',
-          json: { response, final },
-        });
-        setState((s) => (s && !s.answered.includes(q.index) ? { ...s, answered: [...s.answered, q.index] } : s));
-        if (r.feedback) {
-          setFeedback(r.feedback);
-          const fb = r.feedback;
-          setStreak((n) => (fb.correct ? n + 1 : 0));
+    (response: Resp, final: boolean): Promise<void> => {
+      if (!q || !attemptId) return Promise.resolve();
+      const qid = q.question.id;
+      writePending(attemptId, { ...readPending(attemptId), [qid]: { response, final } });
+      const settle = () => {
+        const left = readPending(attemptId);
+        if (left[qid] && JSON.stringify(left[qid].response) === JSON.stringify(response)) {
+          delete left[qid];
+          writePending(attemptId, left);
         }
-        if (r.locked) setQ((cur) => (cur ? { ...cur, locked: true } : cur));
-      } catch (e) {
-        if (e instanceof ApiError && e.code === 'locked') setQ((cur) => (cur ? { ...cur, locked: true } : cur));
-        else handleErr(e);
-      }
+      };
+      const run = async () => {
+        try {
+          const r = await retrying(() =>
+            api<{ locked: boolean; feedback: Feedback | null }>(`/attempts/${attemptId}/answers/${qid}`, {
+              method: 'PUT',
+              json: { response, final },
+            }),
+          );
+          settle();
+          setState((s) => (s && !s.answered.includes(q.index) ? { ...s, answered: [...s.answered, q.index] } : s));
+          if (r.feedback) {
+            setFeedback(r.feedback);
+            const fb = r.feedback;
+            setStreak((n) => (fb.correct ? n + 1 : 0));
+          }
+          if (r.locked) setQ((cur) => (cur ? { ...cur, locked: true } : cur));
+        } catch (e) {
+          settle();
+          if (e instanceof ApiError && e.code === 'locked') setQ((cur) => (cur ? { ...cur, locked: true } : cur));
+          else handleErr(e);
+        }
+      };
+      const next = saveChain.current.then(run);
+      saveChain.current = next;
+      return next;
     },
     [attemptId, q, handleErr],
   );
@@ -161,6 +253,7 @@ export default function PlayerPage() {
 
   const submitAll = useCallback(async () => {
     setBusy(true);
+    setSubmitError(null);
     try {
       if (saveTimer.current && resp) {
         clearTimeout(saveTimer.current);
@@ -168,14 +261,16 @@ export default function PlayerPage() {
       }
       // An answer tapped a moment ago may still be on its way: it must land before the submit.
       await inFlight.current;
-      await api(`/attempts/${attemptId}/submit`, { method: 'POST' });
+      await saveChain.current;
+      await retrying(() => api(`/attempts/${attemptId}/submit`, { method: 'POST' }));
       finish();
     } catch (e) {
-      handleErr(e);
+      if (e instanceof ApiError && e.code === 'submitted') return finish(); // already in (a timer, another tab)
+      setSubmitError(e instanceof Error && e.message ? e.message : 'Your answers could not be submitted. Try again.');
     } finally {
       setBusy(false);
     }
-  }, [attemptId, finish, handleErr, resp, save]);
+  }, [attemptId, finish, resp, save]);
 
   const goto = useCallback(
     async (i: number) => {
@@ -185,7 +280,12 @@ export default function PlayerPage() {
         await save(resp, false);
       }
       if (i >= total) return setConfirmSubmit(true);
-      await loadQuestion(i);
+      setMoving(true);
+      try {
+        await loadQuestion(i);
+      } finally {
+        setMoving(false);
+      }
     },
     [loadQuestion, q, resp, save, total],
   );
@@ -264,7 +364,7 @@ export default function PlayerPage() {
   // Keyboard: 1-8 pick an answer tile, Enter goes on. Ignored while typing in a box.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!q || confirmSubmit || warning) return;
+      if (!q || confirmSubmit || warning || !online) return;
       const el = e.target as HTMLElement;
       if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return;
       const n = Number(e.key);
@@ -281,10 +381,11 @@ export default function PlayerPage() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [q, feedback, state, confirmSubmit, warning, goto]);
+  }, [q, feedback, state, confirmSubmit, warning, goto, online]);
 
   const unanswered = useMemo(() => (state ? total - state.answered.length : 0), [state, total]);
 
+  if (!online && (!state || !q)) return <OfflinePause />;
   if (error && !q) return <FullScreenMsg text={error} />;
   if (!state || !q) return <FullScreenMsg text={<Spinner />} />;
 
@@ -294,6 +395,7 @@ export default function PlayerPage() {
       <>
         <Flashcards q={q} total={total} onGoto={goto} onFinish={submitAll} busy={busy} />
         {gated && <FullscreenGate />}
+        {!online && <OfflinePause />}
       </>
     );
   }
@@ -308,7 +410,7 @@ export default function PlayerPage() {
   const answeredPct = (state.answered.length / Math.max(1, total)) * 100;
   const qRunning = !!qLimit && qLeft !== null && !q.locked && !feedback;
   return (
-    <div className="flex min-h-dvh select-none flex-col bg-[#2b0e1e] text-white [-webkit-touch-callout:none]" onContextMenu={(e) => e.preventDefault()}>
+    <div className="flex min-h-dvh select-none flex-col bg-[#2b0e1e] text-white [-webkit-touch-callout:none]" inert={!online} onContextMenu={(e) => e.preventDefault()}>
       {/* top strip: question timer while it runs (green, amber, red), otherwise overall progress */}
       {qRunning ? (
         <div className="h-2 w-full bg-white/10" role="progressbar" aria-label="Time left for this question" aria-valuemin={0} aria-valuemax={qLimit ?? 0} aria-valuenow={Math.max(0, Math.ceil((qLeft ?? 0) / 1000))}>
@@ -433,7 +535,7 @@ export default function PlayerPage() {
             </div>
           )}
           {!state.linear && index > 0 && (
-            <button className="flex items-center gap-1 rounded-xl bg-white/15 px-4 py-2.5 font-bold hover:bg-white/25" onClick={() => void goto(index - 1)}>
+            <button className="flex items-center gap-1 rounded-xl bg-white/15 px-4 py-2.5 font-bold hover:bg-white/25 disabled:opacity-50" disabled={moving} onClick={() => void goto(index - 1)}>
               <ChevronLeft className="h-4 w-4" /> Back
             </button>
           )}
@@ -444,14 +546,25 @@ export default function PlayerPage() {
           )}
           {/* With instant feedback, MCQ/True-False submit on tap; Next appears after the feedback. */}
           {!awaitingInstant && (
-            <button className="flex items-center gap-1 rounded-xl bg-white px-5 py-2.5 font-extrabold text-[#2b0e1e] shadow-[inset_0_-4px_0_rgba(0,0,0,0.15)] hover:bg-white/90" onClick={() => void (isLast ? setConfirmSubmit(true) : goto(index + 1))}>
-              {isLast ? 'Finish' : 'Next'} <ChevronRight className="h-4 w-4" />
+            <button
+              className="flex items-center gap-1 rounded-xl bg-white px-5 py-2.5 font-extrabold text-[#2b0e1e] shadow-[inset_0_-4px_0_rgba(0,0,0,0.15)] hover:bg-white/90 disabled:opacity-60"
+              disabled={moving}
+              aria-busy={moving || undefined}
+              onClick={() => {
+                if (isLast) {
+                  setSubmitError(null);
+                  setConfirmSubmit(true);
+                } else void goto(index + 1);
+              }}
+            >
+              {isLast ? 'Finish' : 'Next'} {moving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : <ChevronRight className="h-4 w-4" />}
             </button>
           )}
         </div>
       </div>
 
       {gated && <FullscreenGate />}
+      {!online && <OfflinePause />}
       {warning && (
         <Overlay>
           <h2 className="text-lg font-bold text-amber-600">
@@ -461,6 +574,7 @@ export default function PlayerPage() {
           <p className="mt-2 text-sm text-muted">
             {warning.max ? `After ${warning.max} warnings your attempt is submitted automatically.` : 'This has been recorded for your teacher.'}
           </p>
+          {state.dnd_confirmed && <p className="mt-2 text-sm text-muted">You confirmed Do Not Disturb was on before starting. Calls and notifications that cover the quiz still count.</p>}
           <Button className="mt-4 w-full" onClick={() => setWarning(null)}>
             Return to the quiz
           </Button>
@@ -468,16 +582,31 @@ export default function PlayerPage() {
       )}
       {confirmSubmit && (
         <Overlay>
-          <h2 className="text-lg font-bold text-ink">Submit your answers?</h2>
-          <p className="mt-2 text-muted">{unanswered > 0 ? `${unanswered} question${unanswered > 1 ? 's are' : ' is'} unanswered.` : 'All questions answered.'} You cannot change answers after submitting.</p>
-          <div className="mt-4 flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => setConfirmSubmit(false)}>
-              Keep working
-            </Button>
-            <Button className="flex-1" loading={busy} onClick={() => void submitAll()}>
-              Submit
-            </Button>
-          </div>
+          {busy ? (
+            <div role="status" className="py-4 text-center">
+              <Loader2 className="mx-auto h-10 w-10 animate-spin text-brand-ink" aria-hidden />
+              <h2 className="mt-3 text-lg font-bold text-ink">Submitting your answers...</h2>
+              <p className="mt-1 text-sm text-muted">Keep this page open. {online ? '' : 'Waiting for the internet to come back.'}</p>
+            </div>
+          ) : (
+            <>
+              <h2 className="text-lg font-bold text-ink">Submit your answers?</h2>
+              <p className="mt-2 text-muted">{unanswered > 0 ? `${unanswered} question${unanswered > 1 ? 's are' : ' is'} unanswered.` : 'All questions answered.'} You cannot change answers after submitting.</p>
+              {submitError && (
+                <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
+                  {submitError}
+                </p>
+              )}
+              <div className="mt-4 flex gap-2">
+                <Button variant="secondary" className="flex-1" onClick={() => setConfirmSubmit(false)}>
+                  Keep working
+                </Button>
+                <Button className="flex-1" onClick={() => void submitAll()}>
+                  {submitError ? 'Try again' : 'Submit'}
+                </Button>
+              </div>
+            </>
+          )}
         </Overlay>
       )}
     </div>

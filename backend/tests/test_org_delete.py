@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from app.core.db import SessionLocal
 from app.models import Attempt, AuditLog, FacultyAssignment, Role, Section, StudentSection
-from tests.conftest import PASSWORD, login, make_user
+from tests.conftest import PASSWORD, READY, login, make_user
 from tests.test_activities import A, assign, make_quiz, setup_class
 
 
@@ -51,7 +51,7 @@ async def test_section_with_attempts_is_refused_then_deleted_when_clean(
         "attempts": 0,
     }
 
-    await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     imp = (await client.get(f"{A}/sections/{c['sec']}/delete-impact", headers=admin)).json()
     assert imp["counts"]["attempts"] == 1 and "Delete those results first" in imp["blocked"]
     r = await client.delete(f"{A}/sections/{c['sec']}", headers=admin)
@@ -96,7 +96,9 @@ async def test_attempts_of_another_section_do_not_block(client: AsyncClient) -> 
         b_id = other.id
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"], b_id])
-    started = await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["out"])
+    started = await client.post(
+        f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["out"]
+    )
     assert started.status_code in (200, 201), started.text
 
     a_imp = (await client.get(f"{A}/sections/{c['sec']}/delete-impact", headers=admin)).json()

@@ -2,12 +2,12 @@
 
 OpenQZ is tested at five layers. CI runs all of them on every pull request; a red check blocks the merge.
 
-| Layer | Tool | Where | Count (2026-11-27) |
+| Layer | Tool | Where | Count (2026-12-17) |
 | --- | --- | --- | --- |
-| Backend unit + API | pytest, httpx | `backend/tests/` | 186 tests, 92% line coverage (CI gate: 85%), about 8 minutes |
-| Frontend unit | Vitest, Testing Library, happy-dom | `frontend/src/test/` | 41 tests |
-| Browser journeys | Playwright (desktop Chrome + Pixel 7) | `frontend/e2e/` | Run locally before every pull request; GitHub Actions runs them only by hand (Actions, CI, Run workflow). 49 tests in 13 spec files (20 journeys and feature checks, 10 security checks, 12 axe checks including dark mode, 3 guide tests, 4 screen-size tests) x 2 devices: 98 runs, 9 skipped by design (the screen-size tests and one live-game test run on the desktop project only; the security-headers and CSP checks run only against a production build). The password-reset journey also skips locally without Mailpit or email, but fails in CI. |
-| Accessibility | axe-core in Playwright (WCAG 2.1 AA) | `frontend/e2e/a11y.spec.ts` | landing page, login, student home, join page, create dialog with class picker, faculty library, faculty home (and its quick-create tile); in **dark mode** again: landing page, login, student home, join, faculty home, library, reports, an assignment report, the editor, and the admin dashboard, users, sections, imports and audit log |
+| Backend unit + API | pytest, httpx | `backend/tests/` | 190 tests, 92% line coverage (CI gate: 85%), about 8 minutes |
+| Frontend unit | Vitest, Testing Library, happy-dom | `frontend/src/test/` | 46 tests |
+| Browser journeys | Playwright (desktop Chrome + Pixel 7) | `frontend/e2e/` | Run locally before every pull request; GitHub Actions runs them only by hand (Actions, CI, Run workflow). 55 tests in 14 spec files (24 journeys and feature checks, 10 security checks, 14 axe checks including dark mode, 3 guide tests, 4 screen-size tests) x 2 devices: 110 runs, 9 skipped by design (the screen-size tests and one live-game test run on the desktop project only; the security-headers and CSP checks run only against a production build). The password-reset journey also skips locally without Mailpit or email, but fails in CI. |
+| Accessibility | axe-core in Playwright (WCAG 2.1 AA) | `frontend/e2e/a11y.spec.ts` | landing page, login, student home, join page, the pre-quiz checklist and the offline pause screen (also in dark mode), create dialog with class picker, faculty library, faculty home (and its quick-create tile); in **dark mode** again: landing page, login, student home, join, faculty home, library, reports, an assignment report, the editor, and the admin dashboard, users, sections, imports and audit log |
 | Load | k6 | `tests/load/student-exam.js` | see [performance.md](performance.md) |
 | Security | OWASP ZAP baseline, pip-audit, pnpm audit | CI + `docs/reports/` | see [security.md](security.md) |
 
@@ -42,6 +42,7 @@ Browser journeys read `E2E_BASE_URL` (default `http://localhost:8088`), `E2E_ADM
 | `test_activities.py` | editor validation, reorder, apply-to-all, duplicate, permissions, full teach / attempt / grade / review loop, release modes, activity timer, sweeper, question timers and linear mode, violations auto-submit, windows / late / unlimited attempts, shuffle, polls, flashcards, image sniffing |
 | `test_extras.py` | rubrics, forgot / reset password, throttling, email notifications, audit log, class context (department locked, sections taught only), Excel export contents |
 | `test_integrity.py` | integrity event ingest and listing |
+| `test_checklist.py` | a new attempt needs the checklist and Do Not Disturb (No cannot start, resuming asks nothing), the answer shows in the report, the attempt view, CSV and Excel; `offline` events are logged but never counted; an event sent again with the same `eid` counts once |
 | `test_unblock.py` | unblock reopens only submit-closed answers, gives blocked time back, resets warnings, audit entry, report flags; refused for manual submits, newer attempts, students and other teachers |
 | `test_idor.py` | every route that takes an id, tried as the wrong person: another teacher, another student, students and clubs on staff routes, faculty on admin routes, a plain admin on super-admin powers, a live-game token on another game, missing and malformed ids; nothing changes |
 | `test_privacy.py` | sign-in needs the privacy tick (after the password check), saves when and which version with an audit row, no tick needed again, a new policy version asks again, admins see it |
@@ -64,6 +65,7 @@ Browser journeys read `E2E_BASE_URL` (default `http://localhost:8088`), `E2E_ADM
 | `journeys.spec.ts` | admin dashboard / users / imports; student first sign-in with forced password change; wrong password message |
 | `quiz-loop.spec.ts` | teacher creates from the type grid and picks a class, builds MCQ + True/False + open question with rubric, assigns (class pre-selected); student on a phone gets a tab-switch warning, answers with tap and keyboard, sees instant feedback, submits; teacher grades by rubric, downloads Excel; student sees marks per criterion |
 | `rooms.spec.ts` | faculty hosts a room (code, QR); a student from another class tries a wrong code, joins and finishes on a phone; live joined / finished count; stop new joins turns a late student away; a club organiser creates (no class picker) and hosts a room |
+| `checklist-offline.spec.ts` | Start is blocked until Do Not Disturb is Yes and the box is ticked; a dropped connection pauses the quiz, keeps and resends the answer, and is no warning; a reload offline waits instead of signing out; a failed submit shows its reason in the dialog and Try again submits |
 | `fullscreen.spec.ts` | leaving full screen gives a warning and hides the questions until the student presses Enter full screen |
 | `unblock.spec.ts` | student hits the warning limit, teacher unblocks with extra minutes from the report, the waiting student continues |
 | `password-reset.spec.ts` | forgot password email via Mailpit, reset, sign in, link is single use |

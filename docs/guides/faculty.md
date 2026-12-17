@@ -115,7 +115,7 @@ Press **Assign or host** in the editor and choose how students get it:
 | --- | --- |
 | **Who** | (Assign only) One or more of your sections, across semesters. |
 | **Start / Deadline** | When it opens and closes. Blank start means now. With a later start students see it at once as **not started**, with the opening time, and it opens by itself. If you change the deadline later, students who are already in the middle follow the new deadline. |
-| **Instructions** | Optional note for the students: what to keep ready, rules, how marks are given. They read it before they start; it is also in the email and in a room's join preview. |
+| **Instructions** | Optional note for the students: what to keep ready, rules, how marks are given. They read it in the pre-quiz checklist before they start; it is also in the email and in a room's join preview. |
 | **Allow late submissions** | Students can still start after the deadline; their work is marked *late*. |
 | **Activity timer** | Minutes for the whole activity (overrides the activity's own timer). |
 | **Shuffle questions / answer options** | Every student gets their own order. |
@@ -195,7 +195,9 @@ Live games use the **multiple choice, true / false and multi-select** questions 
 
 - **Tiles:** completion, average marks (with average accuracy), highest / lowest marks, how many still need marking.
 - **Overview:** each student's **marks obtained** (out of the total, with accuracy), then a grid of every student against every question: green correct, amber partly correct, red incorrect, blue to grade, grey not answered. Click a name to open the attempt.
-- **Participants:** each student's status, **marks obtained**, accuracy and flags (*to grade*, *late*, *N violations*, *auto-submitted*). **View** opens the full attempt.
+- **Participants:** each student's status, **marks obtained**, accuracy and flags (*to grade*, *late*, *N violations*, *DND confirmed*, *auto-submitted*). **View** opens the full attempt.
+- **DND confirmed:** before every new attempt, students go through a checklist (browser, connection, full screen, the warning limit, your instructions) and must answer **Yes** to "Is Do Not Disturb on, with calls silenced?" and tick that they read it; with **No** they cannot start. The answer and the time are saved with the attempt and shown in the report, in **View**, in the **Unblock** dialog and in the Excel and CSV files (*DND confirmed* column; blank for attempts started before the checklist existed). A call that covers the quiz still counts as a warning: browsers cannot tell a call from another app.
+- **Dropped connections are not warnings.** When a student's internet drops, their quiz pauses (the question is hidden) and carries on by itself when it is back; answers given meanwhile are kept on the device and sent on reconnect. The integrity log shows it as *Internet connection lost (not a warning)* with the seconds offline. Tab switches made while offline are sent and counted on reconnect. The timer keeps running.
 - **Club rooms are a leaderboard.** In a room hosted by a club organiser, **Overview** and **Participants** list the students by **points**, most first, with their place (**#**), the **name or team name** they gave, and the **time taken** from start to submit. With equal points, the quicker one ranks higher. Students still answering, and then those who have not started, come after. The Excel and CSV files keep the same order, say points and add a **Name / team** column. Teachers' reports stay in name order.
 - **Questions:** accuracy per question, average marks, the correct answer (marked in green) and, for options, how many students chose each one. Low accuracy questions show what to re-teach.
 - **Grading:** every written answer waiting for marks. Enter marks (per criterion if there is a rubric) and optional feedback, then **Save**.
@@ -209,7 +211,7 @@ Buttons at the top:
 
 ### Unblocking a student
 
-When a student reaches the warning limit, their attempt is submitted automatically and the report shows a red **blocked** badge with an **Unblock** button (also inside **View**). If it was a mistake (a notification, a dropped connection, a student you have spoken to), press **Unblock**:
+When a student reaches the warning limit, their attempt is submitted automatically and the report shows a red **blocked** badge with an **Unblock** button (also inside **View**). If it was a mistake (a notification, a student you have spoken to), press **Unblock**:
 
 - their answers so far are kept and the questions they had not finished open again; answers locked by a question timer or by *show answer after each question* stay locked,
 - warnings start again from 0 (every warning stays in the integrity log),
@@ -219,7 +221,7 @@ A student still on the results screen gets a **Continue the quiz** button within
 
 ## 7. Integrity log
 
-**Integrity log** lists every tab switch, Back press, reload or full-screen exit recorded during attempts at **your** activities, with the student and time. Use it with the *violations* column in the report.
+**Integrity log** lists every tab switch, Back press, reload or full-screen exit recorded during attempts at **your** activities, with the student and time, and the times their internet dropped (logged, never counted). Use it with the *violations* column in the report.
 
 ## 8. Good practice
 

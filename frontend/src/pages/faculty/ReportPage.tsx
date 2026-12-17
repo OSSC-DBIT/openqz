@@ -157,6 +157,7 @@ export default function ReportPage() {
                   {st.needs_manual && <Badge tone="brand">to grade</Badge>}
                   {st.late && <Badge tone="amber">late</Badge>}
                   {st.violations > 0 && <Badge tone="red">{st.violations} {st.violations === 1 ? 'warning' : 'warnings'}</Badge>}
+                  {st.dnd_confirmed && <Badge tone="green">DND confirmed</Badge>}
                   {st.blocked_attempt_id ? (
                     <Badge tone="red">blocked</Badge>
                   ) : (
@@ -238,6 +239,7 @@ export default function ReportPage() {
           attemptId={unblock.blocked_attempt_id}
           name={unblock.name}
           violations={unblock.violations}
+          dndConfirmed={unblock.dnd_confirmed}
           onClose={() => setUnblock(null)}
           onDone={() => {
             setUnblock(null);
@@ -365,7 +367,7 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
   const d = useQuery({
     queryKey: ['attempt-detail', attemptId],
     queryFn: () =>
-      api<{ student: { name: string; usn: string }; score: string | null; max_score: string; violations: number; submit_reason: string | null; can_unblock: boolean; unblocked_count: number; items: TeacherItem[] }>(
+      api<{ student: { name: string; usn: string }; score: string | null; max_score: string; violations: number; submit_reason: string | null; can_unblock: boolean; unblocked_count: number; dnd_confirmed: boolean | null; checklist_accepted_at: string | null; items: TeacherItem[] }>(
         `/activity-assignments/attempts/${attemptId}`,
       ),
   });
@@ -386,6 +388,7 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
             {unit.Obtained} {d.data.score === null ? '-' : Number(d.data.score)} / {Number(d.data.max_score)} | {d.data.violations} {d.data.violations === 1 ? 'warning' : 'warnings'}
             {d.data.submit_reason ? ` | submitted: ${d.data.submit_reason}` : ''}
             {d.data.unblocked_count > 0 ? ` | unblocked ${d.data.unblocked_count}x` : ''}
+            {d.data.dnd_confirmed ? ` | DND confirmed${d.data.checklist_accepted_at ? ` ${fmtWhen(d.data.checklist_accepted_at)}` : ''}` : ''}
           </p>
           {d.data.can_unblock && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
@@ -400,6 +403,7 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
               attemptId={attemptId}
               name={d.data.student.name}
               violations={d.data.violations}
+              dndConfirmed={d.data.dnd_confirmed}
               onClose={() => setUnblocking(false)}
               onDone={() => {
                 setUnblocking(false);
@@ -540,12 +544,15 @@ export function UnblockDialog({
   attemptId,
   name,
   violations,
+  dndConfirmed,
   onClose,
   onDone,
 }: {
   attemptId: string;
   name: string;
   violations: number;
+  /** The student's pre-quiz answer: Do Not Disturb was on (null: started before the checklist). */
+  dndConfirmed?: boolean | null;
   onClose: () => void;
   onDone: () => void;
 }) {
@@ -560,6 +567,7 @@ export function UnblockDialog({
         <p>
           {name}'s attempt was submitted automatically after {violations} warnings. Unblocking opens it again so they can carry on from where they stopped:
         </p>
+        {dndConfirmed && <p className="font-semibold">Before starting, {name} confirmed that Do Not Disturb was on and calls were silenced.</p>}
         <ul className="list-disc space-y-1 pl-5 text-muted">
           <li>their answers so far are kept; questions they had not finished open again,</li>
           <li>answers already locked by a question timer or instant feedback stay locked,</li>

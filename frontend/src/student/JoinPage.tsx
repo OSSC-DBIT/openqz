@@ -3,13 +3,14 @@ import { ArrowLeft, Clock, ListChecks, User } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api, ApiError } from '../api/client';
-import type { AttemptState, RoomPreview } from '../api/types';
+import type { AttemptState, RoomPreview, StartChecklist } from '../api/types';
 import { useAuth } from '../auth/AuthProvider';
 import { KindCover } from '../components/pieces';
 import { KIND_LABEL, fmtSeconds, fmtWhen } from '../components/quiz';
 import { Button } from '../components/ui';
 import { Logo } from '../layouts/AppShell';
 import { enterFullscreen } from './fullscreen';
+import { PreQuizChecklist } from './PreQuizChecklist';
 
 const digits = (v: string) => v.replace(/\D/g, '').slice(0, 6);
 const pretty = (v: string) => (v.length > 3 ? `${v.slice(0, 3)} ${v.slice(3)}` : v);
@@ -38,9 +39,9 @@ export default function JoinPage() {
     },
   });
   const go = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (checklist?: StartChecklist) => {
       const j = await api<{ assignment_id: string }>('/join', { method: 'POST', json: { code, name: preview.data?.ask_name ? name.trim() || null : null } });
-      return api<AttemptState>(`/me/assignments/${j.assignment_id}/start`, { method: 'POST' });
+      return api<AttemptState>(`/me/assignments/${j.assignment_id}/start`, { method: 'POST', json: checklist ?? {} });
     },
     onSuccess: (s) => nav(`/play/${s.attempt_id}`),
   });
@@ -63,7 +64,9 @@ export default function JoinPage() {
     if (code.length === 6) preview.mutate(code);
   };
   const p = preview.data;
-  const err = (preview.error || go.error) as Error | null;
+  // A new attempt goes through the pre-quiz checklist first; continuing one does not.
+  const [checking, setChecking] = useState(false);
+  const err = (preview.error || (checking ? null : go.error)) as Error | null;
 
   return (
     <div className="flex min-h-dvh flex-col stage text-white">
@@ -150,10 +153,15 @@ export default function JoinPage() {
                   </p>
                 )}
                 <Button className="w-full !py-3.5 text-base" loading={go.isPending} disabled={(!p.open && !p.joined) || p.window === 'not_started' || (p.ask_name && name.trim().length < 2)} onClick={() => {
-                  enterFullscreen();
-                  go.mutate();
+                  if (p.in_progress_attempt_id) {
+                    enterFullscreen();
+                    go.mutate(undefined);
+                  } else {
+                    go.reset();
+                    setChecking(true);
+                  }
                 }}>
-                  {p.joined ? 'Continue' : 'Join and start'}
+                  {p.in_progress_attempt_id ? 'Continue' : 'Join and start'}
                 </Button>
                 <button type="button" onClick={() => preview.reset()} className="w-full text-center text-sm text-muted hover:text-ink">
                   Use a different code
@@ -163,6 +171,19 @@ export default function JoinPage() {
           )}
         </div>
       </main>
+      {checking && p && (
+        <PreQuizChecklist
+          title={p.title}
+          instructions={p.instructions}
+          maxViolations={p.max_violations}
+          requireFullscreen={p.require_fullscreen}
+          startLabel="Join and start"
+          loading={go.isPending}
+          error={go.error}
+          onStart={(checklist) => go.mutate(checklist)}
+          onClose={() => setChecking(false)}
+        />
+      )}
     </div>
   );
 }

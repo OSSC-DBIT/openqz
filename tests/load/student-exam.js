@@ -42,7 +42,7 @@ export default function () {
   const home = http.get(`${BASE}/api/v1/me/activities`, h);
   check(home, { 'home 200': (r) => r.status === 200 });
 
-  const start = http.post(`${BASE}/api/v1/me/assignments/${seed.assignment_id}/start`, null, h);
+  const start = http.post(`${BASE}/api/v1/me/assignments/${seed.assignment_id}/start`, JSON.stringify({ checklist_accepted: true, dnd_confirmed: true }), h);
   if (!check(start, { 'start 200': (r) => r.status === 200 })) return;
   const attempt = start.json('attempt_id');
   const total = start.json('total');

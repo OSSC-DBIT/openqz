@@ -10,6 +10,7 @@ const KIND: Record<string, string> = {
   page_reloaded: 'Reloaded or reopened the page',
   fullscreen_exit: 'Left full screen',
   second_device: 'Open in a second tab or device',
+  offline: 'Internet connection lost (not a warning)',
 };
 
 export default function IntegrityPage() {

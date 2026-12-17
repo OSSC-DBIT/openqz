@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { login, seedClass } from './helpers';
+import { login, seedClass, passChecklist } from './helpers';
 
 /** Full teach -> attempt -> grade -> review loop through the real UI. */
 const SHOTS = process.env.E2E_SHOTS_DIR;
@@ -72,6 +72,7 @@ test('teacher builds and assigns, student plays, teacher grades', async ({ brows
   await expect(s.getByText('E2E loop quiz')).toBeVisible();
   await shot(s, 'student-home');
   await s.getByRole('button', { name: 'Start' }).click();
+  await passChecklist(s);
   await expect(s.getByText('What is 2 + 2?')).toBeVisible();
   await expect(s.getByText('1/3', { exact: true })).toBeVisible();
   await shot(s, 'player');

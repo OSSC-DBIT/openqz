@@ -300,6 +300,13 @@ class Attempt(UUIDPk, Base):
     violations: Mapped[int] = mapped_column(Integer, default=0)
     # How many times a teacher reopened this attempt after a violations auto-submit.
     unblocked_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The pre-quiz checklist: when the student ticked "I have read this", and their answer to
+    # "my phone is on Do Not Disturb and calls are silenced" (only Yes may start). Both are
+    # empty for attempts started before the checklist existed.
+    checklist_accepted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    dnd_confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     score: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     max_score: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=Decimal("0"))
     needs_manual: Mapped[bool] = mapped_column(Boolean, default=False)

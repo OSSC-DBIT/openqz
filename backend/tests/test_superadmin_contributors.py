@@ -102,7 +102,8 @@ def test_bots_and_ai_assistants_are_not_contributors() -> None:
         "dependabot[bot]",
         "github-actions[bot]",
         "copilot",
-        "osscdbit",  # the club's shared account
+        "osscdbit",  # the club's shared accounts
+        "OSSC-DBIT",
     ):
         assert not contributors.is_person(row(bot)), bot
     assert not contributors.is_person(row("some-app", "Bot"))
@@ -131,13 +132,12 @@ async def test_contributors_are_fetched_stored_and_served(
         calls.append(repo)
         return people
 
-    advisors = [
-        {
-            "login": "dijju",
-            "name": "Dheeraj D",
-            "avatar": "data:image/jpeg;base64,BBBB",
-            "url": "https://github.com/dijju",
-        }
+    advisors = [{"login": "dijju", "avatar": "data:image/jpeg;base64,BBBB"}]
+    # every advisor in ADVISORS, the one with a stored picture showing it
+    served = [
+        {**a, "avatar": "data:image/jpeg;base64,BBBB" if a["login"] == "dijju" else None}
+        | {"url": f"https://github.com/{a['login']}"}
+        for a in contributors.ADVISORS
     ]
     monkeypatch.setattr(contributors, "fetch_contributors", fake)
     monkeypatch.setattr(contributors, "fetch_advisors", lambda: advisors)
@@ -150,7 +150,8 @@ async def test_contributors_are_fetched_stored_and_served(
 
     got = await client.get(f"{A}/site/contributors")
     assert got.json()["people"] == people and got.json()["updated_at"]
-    assert got.json()["advisors"] == advisors
+    assert got.json()["advisors"] == served
+    assert [a["role"] for a in served] == ["Convener", "Coordinator"]
     assert "max-age" in got.headers["cache-control"]
 
     # GitHub down: the stored list stays
@@ -161,7 +162,7 @@ async def test_contributors_are_fetched_stored_and_served(
     async with SessionLocal() as s:
         assert await contributors.refresh(s, force=True) == -1
     kept = (await client.get(f"{A}/site/contributors")).json()
-    assert kept["people"] == people and kept["advisors"] == advisors
+    assert kept["people"] == people and kept["advisors"] == served
 
 
 async def test_an_empty_store_fills_itself_on_the_first_visit(
@@ -204,6 +205,4 @@ def test_advisors_come_from_their_github_profiles(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(contributors, "_get", fake_get)
     got = contributors.fetch_advisors(("dijju", "nobody"))
     assert [a["login"] for a in got] == ["dijju"]  # an unreadable profile is left out
-    assert got[0]["name"] == "Dheeraj D"
-    assert got[0]["url"] == "https://github.com/dijju"
     assert got[0]["avatar"].startswith("data:image/png;base64,")

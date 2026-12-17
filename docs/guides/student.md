@@ -13,11 +13,13 @@ flowchart TD
     D --> E{How did you get it?}
     E -- "assigned to your class" --> F[Press Start on the card]
     E -- "join code from a teacher or club" --> G[Enter the 6-digit code] --> F
-    F --> H{Full screen required?}
+    F --> Q[Read the checklist<br/>turn on Do Not Disturb, tick]
+    Q --> H{Full screen required?}
     H -- yes --> I[Press Enter full screen]
     H -- "no, or iPhone" --> J
     I --> J[Answer one question at a time]
-    J --> K{Left the quiz?<br/>tab switch, Back, reload, exit full screen}
+    J -. "internet drops" .-> R[Quiz paused<br/>answers kept, carries on by itself] -.-> J
+    J --> K{Left the quiz?<br/>tab switch, Back, reload, exit full screen, a call}
     K -- yes --> L[Warning counted]
     L --> M{Limit reached?}
     M -- no --> J
@@ -100,13 +102,22 @@ A club's activities count in **points** instead of marks: the same idea, another
 - Questions with a timer **cannot be revisited**. Answer in order.
 - When the quiz time runs out, your answers are **submitted automatically**.
 
-**Answers save automatically.** If your phone dies or the network drops, sign in again and press **Resume**.
+**Answers save automatically.** If the internet drops, the quiz **pauses**: a "Connection lost: quiz paused" screen hides the question, and your answers so far stay on your phone. Do not reload or close the page. When the connection is back, the answers are sent and the quiz carries on by itself. A dropped connection is **not** a warning, but the quiz timer keeps running. If your phone dies, sign in again and press **Resume**.
 
 **Right or wrong straight away:** if your teacher turned this on, you see whether you were right (and an explanation) as soon as you answer, and that answer can no longer change.
 
-When you are done, press **Finish** (or **Submit** at the top), then **Submit** again to confirm. You cannot change answers after that.
+When you are done, press **Finish** (or **Submit** at the top), then **Submit** again to confirm. "Submitting your answers..." shows while it is sent; keep the page open. If it cannot be sent, the reason appears in the same box with **Try again**. You cannot change answers after that.
 
 ## 5. Quiz rules (please read)
+
+**Before every new quiz** a checklist opens when you press **Start** (or **Join and start**):
+
+- use Google Chrome, Microsoft Edge or Safari, on a steady connection, with your battery charged;
+- close other apps and tabs;
+- **turn on Do Not Disturb** and silence calls, including WhatsApp calls. The checklist shows the steps for your phone (Android or iPhone) or computer. A website cannot turn Do Not Disturb on, or see whether it is on, so you answer **Is Do Not Disturb on, with calls silenced?** yourself;
+- your teacher's own instructions, if any.
+
+You can start only after answering **Yes, it is on** and ticking **I have read these instructions**. Your answer is saved with your attempt and your teacher sees it next to any warnings. A call or notification that covers the quiz counts as leaving it, so silence them first. Resuming a quiz you already started does not show the checklist again.
 
 Most quizzes need **full screen**. Press **Enter full screen** when asked; the questions appear once you are in full screen. (On iPhone this step is skipped.)
 
@@ -116,7 +127,8 @@ While a quiz is open, OpenQZ notices if you:
 - press **Back**,
 - reload or close the page,
 - leave full screen,
-- open the same quiz in a second tab or on a second device.
+- open the same quiz in a second tab or on a second device,
+- get a call (WhatsApp or phone) that covers the quiz.
 
 Each time, you get a **warning** (for example "Warning 1 of 3"). After the number of warnings your teacher allows, **your quiz is submitted automatically** with the answers you have so far. Your teacher sees every warning.
 

@@ -17,7 +17,7 @@ from app.main import create_app
 from app.models import ActivityAssignment, Department, Role, Section
 from app.services import email
 from app.worker import tasks
-from tests.conftest import email_for, login, make_user
+from tests.conftest import READY, email_for, login, make_user
 from tests.test_activities import A, answer_all_correctly, assign, make_quiz, setup_class
 
 
@@ -177,7 +177,7 @@ async def test_scheduled_activity_shows_not_started_and_emails_when_it_opens(
     item = mine["pending"][0]
     assert item["window"] == "not_started" and item["can_start"] is False
     assert item["instructions"].startswith("Keep a calculator")
-    early = await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    early = await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     assert early.status_code >= 400 and early.json()["detail"]["code"] == "not_started"
 
     # nothing is sent before the start time
@@ -197,7 +197,9 @@ async def test_scheduled_activity_shows_not_started_and_emails_when_it_opens(
     mail.clear()
     assert await tasks.notify_started({}) == 0 and mail == []  # once only
 
-    started = await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    started = await client.post(
+        f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"]
+    )
     assert started.status_code == 200 and started.json()["instructions"].startswith("Keep")
 
 
@@ -254,7 +256,9 @@ async def _used_class(client: AsyncClient) -> dict[str, Any]:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await answer_all_correctly(client, c["s1"], st["attempt_id"], st["total"])
     await client.post(f"{A}/attempts/{st['attempt_id']}/submit", headers=c["s1"])
     room = await assign(client, c["fac"], act["id"], room=True)
@@ -377,7 +381,7 @@ async def test_questions_are_locked_once_a_student_started(client: AsyncClient) 
     # before anyone starts, editing is fine
     assert (await client.put(f"{url}/{q['id']}", headers=c["fac"], json=edit)).status_code == 200
 
-    await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     for r in (
         await client.put(f"{url}/{q['id']}", headers=c["fac"], json=edit),
         await client.post(url, headers=c["fac"], json=edit),
@@ -397,7 +401,9 @@ async def test_a_teacher_sees_only_their_own_integrity_events(client: AsyncClien
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await client.post(f"{A}/attempts/{st['attempt_id']}/violations", headers=c["s1"], json=V)
 
     await make_user("EMP2", Role.faculty, full_name="Dr Other")
@@ -413,7 +419,9 @@ async def test_a_new_deadline_reaches_attempts_in_progress(client: AsyncClient) 
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])  # no deadline, no timer
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     assert st["deadline_at"] is None
 
     due = datetime.now(UTC) + timedelta(minutes=30)
@@ -441,7 +449,9 @@ async def test_a_blocked_student_sees_no_key_while_they_may_be_let_back_in(
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], max_violations=1)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     out = await client.post(f"{A}/attempts/{st['attempt_id']}/violations", headers=c["s1"], json=V)
     assert out.json()["submitted"] is True
 
@@ -468,12 +478,14 @@ async def test_resume_still_works_after_the_teacher_unpublishes(client: AsyncCli
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await client.post(f"{A}/activities/{act['id']}/unpublish", headers=c["fac"])
-    again = await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])
+    again = await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
     assert again.status_code == 200 and again.json()["attempt_id"] == st["attempt_id"]
     # but nobody new can start
-    new = await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s2"])
+    new = await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s2"])
     assert new.status_code == 403 and new.json()["detail"]["code"] == "unavailable"
 
 

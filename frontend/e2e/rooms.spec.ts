@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { login, makeUser, ok, PW, seedClass } from './helpers';
+import { login, makeUser, ok, PW, seedClass, passChecklist } from './helpers';
 
 const SHOTS = process.env.E2E_SHOTS_DIR;
 const shot = async (p: Page, name: string) => {
@@ -38,6 +38,7 @@ async function joinAndPlay(page: Page, code: string, team?: string) {
   await expect(page.getByText('Capital of Karnataka?').or(page.getByRole('button', { name: 'Join and start' }))).toBeVisible();
   if (team) await page.getByLabel('Your name or team name').fill(team);
   await page.getByRole('button', { name: 'Join and start' }).click();
+  await passChecklist(page, 'Join and start');
   await expect(page.getByText('Capital of Karnataka?')).toBeVisible();
   await page.getByRole('button', { name: /Option \d: Bengaluru/ }).click();
   await page.getByRole('button', { name: /Finish/ }).click();

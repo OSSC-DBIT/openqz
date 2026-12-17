@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { ADMIN, ADMIN_PW, login, ok, PW, seedClass } from './helpers';
+import { ADMIN, ADMIN_PW, login, ok, PW, seedClass, passChecklist } from './helpers';
 
 /** Security checks against the running app: closed API docs, object access between users (IDOR),
  * role guards on pages, images, stored XSS, the session cookie, account lockout, and (on the
@@ -29,7 +29,7 @@ test("one teacher or student cannot open another's work (IDOR)", async ({ reques
   );
   const asg = await ok<{ id: string }>(await request.post(`/api/v1/activities/${act.id}/assign`, { headers: HA, data: { section_ids: [a.sectionId], require_fullscreen: false } }));
   const SA = await token(request, a.stuEmail);
-  const st = await ok<{ attempt_id: string }>(await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: SA }));
+  const st = await ok<{ attempt_id: string }>(await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: SA, data: { checklist_accepted: true, dnd_confirmed: true } }));
 
   // teacher B: not the activity, not its report, not the export, not the attempt
   for (const path of [`/api/v1/activities/${act.id}`, `/api/v1/activity-assignments/${asg.id}/results`, `/api/v1/activity-assignments/${asg.id}/results.csv`, `/api/v1/activity-assignments/attempts/${st.attempt_id}`]) {
@@ -94,6 +94,7 @@ test('a question with script or HTML in it shows as text and never runs (stored 
   });
   await login(page, c.stuEmail);
   await page.locator('article', { has: page.getByRole('heading', { name: `XSS ${c.tag}` }) }).getByRole('button', { name: 'Start', exact: true }).click();
+  await passChecklist(page);
   await expect(page.getByText(`<script>window.__xss=2</script> ${c.tag}`, { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: /<b onmouseover=alert\(1\)>bold<\/b>/ })).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { __xss?: number }).__xss)).toBeUndefined();
@@ -205,6 +206,7 @@ test('no page breaks the content security policy (no inline styles or scripts) (
   const s = await watch({ width: 390, height: 844 });
   await login(s, c.stuEmail);
   await s.locator('article', { has: s.getByRole('heading', { name: `CSP ${c.tag}` }) }).getByRole('button', { name: 'Start', exact: true }).click();
+  await passChecklist(s);
   await expect(s.getByText('Pick one')).toBeVisible();
   await s.getByRole('button', { name: /Option 2: b/ }).click();
   await s.waitForTimeout(500);

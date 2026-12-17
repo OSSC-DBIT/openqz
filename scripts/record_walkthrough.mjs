@@ -330,7 +330,7 @@ for (const [i, s] of STUDENTS.slice(1).entries()) {
   t = (await api('/auth/change-password', t, { current_password: temp, new_password: NEW_PW })).access_token ?? t;
   const mine = await api('/me/activities', t);
   const a = mine.pending.find((x) => x.title === QUIZ);
-  const st = await api(`/me/assignments/${a.assignment_id}/start`, t, {});
+  const st = await api(`/me/assignments/${a.assignment_id}/start`, t, { checklist_accepted: true, dnd_confirmed: true });
   for (let n = 0; n < st.total; n++) {
     const q = await api(`/attempts/${st.attempt_id}/questions/${n}`, t);
     const qq = q.question ?? q;

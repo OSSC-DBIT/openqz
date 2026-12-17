@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, ok, PW, seedClass } from './helpers';
+import { login, ok, PW, seedClass, passChecklist } from './helpers';
 
 test('questions stay hidden until the student is in full screen', async ({ browser, request }) => {
   test.setTimeout(120_000);
@@ -18,6 +18,7 @@ test('questions stay hidden until the student is in full screen', async ({ brows
   const s = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
   await login(s, c.stuEmail);
   await s.getByRole('button', { name: 'Start' }).click();
+  await passChecklist(s);
   await expect(s.getByRole('heading', { name: 'Is this full screen?' })).toBeVisible();
 
   // leaving full screen: a warning, then the gate hides the questions

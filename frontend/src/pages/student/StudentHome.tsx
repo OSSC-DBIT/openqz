@@ -2,12 +2,13 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../../api/client';
-import type { AttemptState, MyActivity, Section } from '../../api/types';
+import type { AttemptState, MyActivity, Section, StartChecklist } from '../../api/types';
 import { useAuth } from '../../auth/AuthProvider';
 import { Button, cx, EmptyState, ErrorText, Loading, Modal, PageHeader } from '../../components/ui';
 import { KindCover } from '../../components/pieces';
 import { KIND_LABEL, firstName, fmtSeconds, fmtWhen } from '../../components/quiz';
 import { enterFullscreen } from '../../student/fullscreen';
+import { PreQuizChecklist } from '../../student/PreQuizChecklist';
 
 function due(a: MyActivity): string {
   if (a.window === 'not_started') return `Opens ${fmtWhen(a.start_at)}`;
@@ -54,17 +55,19 @@ export default function StudentHome() {
   const sections = useQuery({ queryKey: ['me', 'sections'], queryFn: () => api<Section[]>('/me/sections') });
   const acts = useQuery({ queryKey: ['me', 'activities'], queryFn: () => api<{ pending: MyActivity[]; completed: MyActivity[] }>('/me/activities') });
   const start = useMutation({
-    mutationFn: (id: string) => api<AttemptState>(`/me/assignments/${id}/start`, { method: 'POST' }),
+    mutationFn: ({ id, checklist }: { id: string; checklist?: StartChecklist }) => api<AttemptState>(`/me/assignments/${id}/start`, { method: 'POST', json: checklist ?? {} }),
     onSuccess: (s) => {
       nav(`/play/${s.attempt_id}`);
     },
   });
   const list = acts.data?.[tab] ?? [];
-  // The instructions the student is reading; `start` = they pressed Start and must confirm.
-  const [reading, setReading] = useState<{ a: MyActivity; start: boolean } | null>(null);
-  const begin = (id: string) => {
+  // The teacher's instructions the student is reading (the Instructions button).
+  const [reading, setReading] = useState<MyActivity | null>(null);
+  // A new attempt goes through the pre-quiz checklist first; resuming does not.
+  const [checking, setChecking] = useState<MyActivity | null>(null);
+  const resume = (id: string) => {
     enterFullscreen(); // must run inside the click (browsers refuse full screen later)
-    start.mutate(id);
+    start.mutate({ id });
   };
 
   // A scheduled activity opens by itself: refresh the list when the next start time comes.
@@ -103,7 +106,7 @@ export default function StudentHome() {
           </button>
         ))}
       </div>
-      <ErrorText error={acts.error || start.error} />
+      <ErrorText error={acts.error || (checking ? null : start.error)} />
       {acts.isLoading ? (
         <Loading kind="cards" count={3} />
       ) : list.length === 0 ? (
@@ -136,11 +139,13 @@ export default function StudentHome() {
               <div className="mt-auto flex gap-2 pt-3">
                 {a.can_start && (
                   <Button
-                    loading={start.isPending && start.variables === a.assignment_id}
+                    loading={start.isPending && start.variables?.id === a.assignment_id}
                     onClick={() => {
-                      // First start with a note from the teacher: read it, then confirm.
-                      if (a.instructions && !a.in_progress_attempt_id) setReading({ a, start: true });
-                      else begin(a.assignment_id);
+                      if (a.in_progress_attempt_id) resume(a.assignment_id);
+                      else {
+                        start.reset();
+                        setChecking(a);
+                      }
                     }}
                   >
                     {a.in_progress_attempt_id ? 'Resume' : 'Start'}
@@ -152,7 +157,7 @@ export default function StudentHome() {
                   </Button>
                 )}
                 {a.instructions && !a.best_attempt_id && (
-                  <Button variant="secondary" onClick={() => setReading({ a, start: false })}>
+                  <Button variant="secondary" onClick={() => setReading(a)}>
                     Instructions
                   </Button>
                 )}
@@ -168,25 +173,27 @@ export default function StudentHome() {
         </div>
       )}
       {reading && (
-        <Modal open onClose={() => setReading(null)} title={`Instructions: ${reading.a.title}`}>
-          <p className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{reading.a.instructions}</p>
-          {reading.a.window === 'not_started' && <p className="mt-3 text-sm font-semibold text-muted">Opens {fmtWhen(reading.a.start_at)}</p>}
-          <div className="mt-4 flex justify-end gap-2">
+        <Modal open onClose={() => setReading(null)} title={`Instructions: ${reading.title}`}>
+          <p className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words text-sm">{reading.instructions}</p>
+          {reading.window === 'not_started' && <p className="mt-3 text-sm font-semibold text-muted">Opens {fmtWhen(reading.start_at)}</p>}
+          <div className="mt-4 flex justify-end">
             <Button variant="secondary" onClick={() => setReading(null)}>
-              {reading.start ? 'Not now' : 'Close'}
+              Close
             </Button>
-            {reading.start && (
-              <Button
-                onClick={() => {
-                  begin(reading.a.assignment_id);
-                  setReading(null);
-                }}
-              >
-                Start now
-              </Button>
-            )}
           </div>
         </Modal>
+      )}
+      {checking && (
+        <PreQuizChecklist
+          title={checking.title}
+          instructions={checking.instructions}
+          maxViolations={checking.max_violations}
+          requireFullscreen={checking.require_fullscreen}
+          loading={start.isPending}
+          error={start.error}
+          onStart={(checklist) => start.mutate({ id: checking.assignment_id, checklist })}
+          onClose={() => setChecking(null)}
+        />
       )}
     </>
   );

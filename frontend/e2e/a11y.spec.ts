@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, ADMIN_PW } from './helpers';
+import { ADMIN, ADMIN_PW, login, seedQuiz } from './helpers';
 
 /** Automated WCAG 2.1 AA checks (axe-core) on the main screens. */
 const STUDENT = process.env.E2E_STUDENT_EMAIL ?? 'student@openqz.dev';
@@ -84,6 +84,30 @@ test('faculty home', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'New quiz' })).toBeVisible();
 });
 
+/** The pre-quiz checklist, then the pause screen shown while the connection is down. */
+async function checklistAndPause(page: Page, title: string, request: Parameters<typeof seedQuiz>[0]) {
+  const { c } = await seedQuiz(request, title);
+  await login(page, c.stuEmail);
+  await page.locator('article', { has: page.getByRole('heading', { name: title }) }).getByRole('button', { name: 'Start', exact: true }).click();
+  const d = page.getByRole('dialog', { name: /^Before you start/ });
+  await d.getByRole('radio', { name: 'No' }).check(); // the "turn it on first" alert is checked too
+  await expect(d.getByRole('alert')).toBeVisible();
+  await audit(page);
+  await d.getByRole('radio', { name: 'Yes, it is on' }).check();
+  await d.getByRole('checkbox', { name: /I have read these instructions/ }).check();
+  await d.getByRole('button', { name: 'Start', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'First question?' })).toBeVisible();
+  await page.context().setOffline(true);
+  await expect(page.getByRole('alertdialog', { name: 'Connection lost: quiz paused' })).toBeVisible();
+  await audit(page);
+  await page.context().setOffline(false);
+}
+
+test('pre-quiz checklist and the offline pause', async ({ page, request }) => {
+  await checklistAndPause(page, 'A11y checklist quiz', request);
+});
+
+
 /** The same checks with the phone or laptop set to dark mode (colour contrast flips with the theme). */
 test.describe('dark mode', () => {
   test.use({ colorScheme: 'dark' });
@@ -92,6 +116,10 @@ test.describe('dark mode', () => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: /Quizzes that play like a game/i })).toBeVisible();
     await audit(page);
+  });
+
+  test('pre-quiz checklist and the offline pause', async ({ page, request }) => {
+    await checklistAndPause(page, 'A11y dark checklist quiz', request);
   });
 
   test('login, student home and join page', async ({ page }) => {

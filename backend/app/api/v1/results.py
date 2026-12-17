@@ -297,6 +297,11 @@ def _pct(x: Decimal | None, y: Decimal) -> float | None:
     return round(float(x) / float(y) * 100, 1)
 
 
+def dnd_text(confirmed: bool | None) -> str:
+    """The pre-quiz Do Not Disturb answer in an export: blank before the checklist existed."""
+    return "" if confirmed is None else "yes" if confirmed else "no"
+
+
 def unit_words(text: str, points: bool) -> str:
     """A club's reports count in points: the same columns, with the word changed."""
     if not points:
@@ -374,6 +379,7 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
             best_list.append(best)
         latest = atts[-1] if atts else None
         blocked = latest if latest is not None and svc.can_unblock(latest) else None
+        shown = best or latest
         took = (
             round((best.submitted_at - best.started_at).total_seconds())
             if best and best.submitted_at
@@ -401,6 +407,9 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
                 "accuracy": _pct(best.score, best.max_score) if best and graded else None,
                 "needs_manual": bool(best and best.needs_manual),
                 "violations": max((x.violations for x in atts), default=0),
+                # the pre-quiz checklist of the attempt that counts (None: started before it)
+                "dnd_confirmed": shown.dnd_confirmed if shown else None,
+                "checklist_accepted_at": shown.checklist_accepted_at if shown else None,
                 "submit_reason": best.submit_reason if best else None,
                 "late": bool(best and best.late),
                 "submitted_at": best.submitted_at if best else None,
@@ -549,6 +558,7 @@ async def results_csv(
                 "Accuracy %",
                 "Pending grading",
                 "Violations",
+                "DND confirmed",
                 "Submit reason",
                 "Late",
                 "Submitted at",
@@ -570,6 +580,7 @@ async def results_csv(
                     s["accuracy"] if s["accuracy"] is not None else "",
                     "yes" if s["needs_manual"] else "",
                     s["violations"],
+                    dnd_text(s["dnd_confirmed"]),
                     s["submit_reason"] or "",
                     "yes" if s["late"] else "",
                     s["submitted_at"].isoformat() if s["submitted_at"] else "",
@@ -643,6 +654,8 @@ def teacher_view(att: Attempt, student: User | None) -> dict[str, Any]:
         "max_score": att.max_score,
         "needs_manual": att.needs_manual,
         "violations": att.violations,
+        "dnd_confirmed": att.dnd_confirmed,
+        "checklist_accepted_at": att.checklist_accepted_at,
         "unblocked_count": att.unblocked_count,
         "can_unblock": svc.can_unblock(att),
         "late": att.late,
@@ -858,6 +871,7 @@ def _xlsx(
             (x["accuracy"] / 100) if x["accuracy"] is not None else None,
             "yes" if x["needs_manual"] else "",
             x["violations"],
+            dnd_text(x["dnd_confirmed"]),
             x["submit_reason"] or "",
             "yes" if x["late"] else "",
             x["submitted_at"].strftime("%Y-%m-%d %H:%M") if x["submitted_at"] else "",
@@ -881,13 +895,14 @@ def _xlsx(
                 "Accuracy",
                 "To grade",
                 "Violations",
+                "DND confirmed",
                 "Submitted by",
                 "Late",
                 "Submitted at (UTC)",
             ]
         ],
         st_rows,
-        [14, 26, *([22] if pts else []), 30, 12, 9, 9, 10, 10, 9, 10, 13, 6, 18],
+        [14, 26, *([22] if pts else []), 30, 12, 9, 9, 10, 10, 9, 10, 13, 13, 6, 18],
     )
     accuracy_col = 8 + len(team)
     for row in ws2.iter_rows(min_row=2, min_col=accuracy_col, max_col=accuracy_col):

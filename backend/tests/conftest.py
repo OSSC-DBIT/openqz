@@ -44,6 +44,8 @@ from app.main import create_app  # noqa: E402
 from app.models import Role, User  # noqa: E402
 
 PASSWORD = "Passw0rd!x"
+# The pre-quiz checklist every new attempt needs (ticked, Do Not Disturb on).
+READY = {"checklist_accepted": True, "dnd_confirmed": True}
 
 
 @pytest.fixture(scope="session", autouse=True)

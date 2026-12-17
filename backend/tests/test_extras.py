@@ -14,7 +14,7 @@ from app.core.db import SessionLocal
 from app.core.redis import get_redis
 from app.models import Department, FacultyAssignment, Role, Section, Subject, User
 from app.services import email
-from tests.conftest import PASSWORD, email_for, login, make_user
+from tests.conftest import PASSWORD, READY, email_for, login, make_user
 from tests.test_activities import A, assign, by_stem, make_quiz, setup_class
 
 
@@ -68,7 +68,9 @@ async def test_rubric_validation_and_grading(client: AsyncClient) -> None:
     assert [r["id"] for r in rubric] == ["c1", "c2"]
 
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
     assert "rubric" not in q0["question"]  # marking scheme stays with the teacher
     await client.put(
@@ -350,7 +352,9 @@ async def test_results_xlsx(client: AsyncClient) -> None:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]], instant_feedback=False)
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     q0 = (await client.get(f"{A}/attempts/{st['attempt_id']}/questions/0", headers=c["s1"])).json()
     await client.put(
         f"{A}/attempts/{st['attempt_id']}/answers/{q0['question']['id']}",

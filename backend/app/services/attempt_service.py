@@ -210,7 +210,19 @@ async def refresh_expired(session: AsyncSession, att: Attempt) -> Attempt:
     return att
 
 
-async def start_or_resume(session: AsyncSession, a: ActivityAssignment, student: User) -> Attempt:
+async def start_or_resume(
+    session: AsyncSession,
+    a: ActivityAssignment,
+    student: User,
+    *,
+    checklist_accepted: bool = False,
+    dnd_confirmed: bool = False,
+) -> Attempt:
+    """Resume the attempt in progress, or start a new one.
+
+    A new attempt needs the pre-quiz checklist: the student ticked "I have read this" and
+    answered Yes to "my phone is on Do Not Disturb and calls are silenced". Both are kept on
+    the attempt so the teacher can see them next to any warnings. Resuming asks nothing."""
     if not await is_target(session, a, student):
         raise AttemptError("not_assigned", "This activity is not assigned to you", 403)
     activity = await session.get(Activity, a.activity_id)
@@ -241,6 +253,17 @@ async def start_or_resume(session: AsyncSession, a: ActivityAssignment, student:
         raise AttemptError("already_taken", "You have already taken this activity", 403)
     if not activity.questions:
         raise AttemptError("empty", "This activity has no questions yet", 409)
+    if not checklist_accepted:
+        raise AttemptError(
+            "checklist_required", "Read the checklist and tick that you have read it", 409
+        )
+    if not dnd_confirmed:
+        raise AttemptError(
+            "dnd_required",
+            "Turn on Do Not Disturb and silence calls before you start. "
+            "A call that covers the screen counts as leaving the quiz.",
+            409,
+        )
 
     t = now()
     limit = a.time_limit_seconds or activity.time_limit_seconds
@@ -258,6 +281,8 @@ async def start_or_resume(session: AsyncSession, a: ActivityAssignment, student:
         snapshot=snapshot,
         linear=any(q.get("time_limit_seconds") for q in snapshot),
         late=w.late,
+        checklist_accepted_at=t,
+        dnd_confirmed=True,
         max_score=sum((Decimal(q["marks"]) for q in snapshot), Decimal("0"))
         if graded
         else Decimal("0"),
@@ -474,9 +499,28 @@ async def save_answer(
 # ---------------------------------------------------------------- integrity
 
 
+# Logged for the teacher's timeline, never counted as a warning: a dropped connection is not
+# the student's doing (the player hides the questions until it is back).
+NOT_COUNTED = frozenset({"offline"})
+
+
 async def record_violation(
     session: AsyncSession, att: Attempt, kind: str, meta: dict[str, Any] | None, session_id: str
 ) -> dict[str, Any]:
+    # The player names each event (`meta.eid`) and sends again what it could not confirm (a
+    # request cut off by a reload may still have arrived): the same event never counts twice.
+    eid = str((meta or {}).get("eid") or "")[:64]
+    if eid and await session.scalar(
+        select(IntegrityEvent.id)
+        .where(IntegrityEvent.attempt_id == att.id, IntegrityEvent.meta["eid"].astext == eid)
+        .limit(1)
+    ):
+        return {
+            "violations": att.violations,
+            "max": att.assignment.max_violations,
+            "submitted": att.status == AttemptStatus.submitted,
+            "submit_reason": att.submit_reason,
+        }
     session.add(
         IntegrityEvent(
             user_id=att.student_id,
@@ -498,8 +542,16 @@ async def record_violation(
             "submitted": True,
             "submit_reason": att.submit_reason,
         }
-    att.violations += 1
     limit = att.assignment.max_violations
+    if kind in NOT_COUNTED:
+        await session.commit()
+        return {
+            "violations": att.violations,
+            "max": limit,
+            "submitted": False,
+            "submit_reason": None,
+        }
+    att.violations += 1
     if limit and att.violations >= limit:
         await finalize(session, att, SubmitReason.violations)
     else:

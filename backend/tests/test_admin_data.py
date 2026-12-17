@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 
 from app.core.db import SessionLocal
 from app.models import Activity, ActivityAssignment, Attempt, AuditLog, Role, User
-from tests.conftest import PASSWORD, email_for, login, make_user
+from tests.conftest import PASSWORD, READY, email_for, login, make_user
 from tests.test_activities import A, assign, make_quiz, setup_class
 
 D = f"{A}/admin/data"
@@ -19,7 +19,9 @@ async def _world(client: AsyncClient) -> dict[str, Any]:
     c = await setup_class(client)
     act = await make_quiz(client, c["fac"])
     asg = await assign(client, c["fac"], act["id"], section_ids=[c["sec"]])
-    st = (await client.post(f"{A}/me/assignments/{asg['id']}/start", headers=c["s1"])).json()
+    st = (
+        await client.post(f"{A}/me/assignments/{asg['id']}/start", json=READY, headers=c["s1"])
+    ).json()
     await make_user("admin", Role.admin, full_name="Admin")
     return {
         **c,
