@@ -119,6 +119,10 @@ When you are done, press **Finish** (or **Submit** at the top), then **Submit** 
 
 You can start only after answering **Yes, it is on** and ticking **I have read these instructions**. Your answer is saved with your attempt and your teacher sees it next to any warnings. A call or notification that covers the quiz counts as leaving it, so silence them first. Resuming a quiz you already started does not show the checklist again.
 
+**A second screen** (a monitor plugged into your laptop) must be disconnected before you can start.
+
+**Camera quizzes.** When your teacher turns on camera proctoring, the checklist has a **Camera check**: press **Turn on the camera**, allow it when the browser asks, and look at the screen for a few seconds until it says **Ready: the camera can see you**. Only then can you start. The first time can take a minute (the checks, about 30 MB, are downloaded once). The checks run **on your device only**: no video or photo is sent or saved; your teacher sees short notes such as "phone in view". Sit facing a light with your face in the middle of the picture, and keep the camera on until you submit. A small picture of yourself stays in the corner of the quiz. If the camera stops, or after a reload, the questions are hidden until you press **Turn on the camera** again (the timer keeps running). If your browser blocked the camera, allow it from the camera icon in the address bar.
+
 Most quizzes need **full screen**. Press **Enter full screen** when asked; the questions appear once you are in full screen. (On iPhone this step is skipped.)
 
 While a quiz is open, OpenQZ notices if you:
@@ -128,11 +132,15 @@ While a quiz is open, OpenQZ notices if you:
 - reload or close the page,
 - leave full screen,
 - open the same quiz in a second tab or on a second device,
-- get a call (WhatsApp or phone) that covers the quiz.
+- get a call (WhatsApp or phone) that covers the quiz,
+- copy, paste or right-click (these are blocked too),
+- connect a second screen,
+- make the quiz window small: split screen, a floating window, or a browser window that is not full size,
+- in a camera quiz: show a **phone** to the camera, have **another person** in view, or turn the camera off.
 
 Each time, you get a **warning** (for example "Warning 1 of 3"). After the number of warnings your teacher allows, **your quiz is submitted automatically** with the answers you have so far. Your teacher sees every warning.
 
-Notifications that pop up briefly are ignored. Opening another app is not.
+Notifications that pop up briefly are ignored. Opening another app is not. In a camera quiz, looking down or away, leaving the camera's view and talking are not warnings, but your teacher sees them and may ask you about them.
 
 If your quiz was submitted because of warnings and it was a mistake, tell your teacher. They can **unblock** you: keep the results page open and a **Continue the quiz** button appears, or press **Resume** on your home page. Your answers are kept and your warnings start again from 0.
 

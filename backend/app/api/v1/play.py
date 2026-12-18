@@ -116,6 +116,7 @@ def attempt_state(att: Attempt) -> dict[str, Any]:
         "violations": att.violations,
         "max_violations": a.max_violations,
         "require_fullscreen": a.require_fullscreen,
+        "require_camera": a.require_camera,
         "instructions": a.instructions,
         "dnd_confirmed": att.dnd_confirmed,
         "attempt_no": att.attempt_no,
@@ -161,6 +162,7 @@ async def my_activities(session: SessionDep, user: CurrentUser) -> dict[str, lis
             "uses_points": a.activity.uses_points,
             "max_violations": a.max_violations,
             "require_fullscreen": a.require_fullscreen,
+            "require_camera": a.require_camera,
         }
         if done and not item["can_start"]:
             completed.append(item)
@@ -177,6 +179,8 @@ class StartIn(BaseModel):
     checklist_accepted: bool = False
     # "My phone is on Do Not Disturb and calls are silenced": only Yes may start.
     dnd_confirmed: bool = False
+    # Camera proctoring: the camera is on and saw the student (only asked when the quiz needs it).
+    camera_ready: bool = False
 
 
 @router.post("/me/assignments/{assignment_id}/start")
@@ -188,7 +192,11 @@ async def start(
 ) -> dict[str, Any]:
     _student(user)
     ready = body or StartIn()
-    opts = {"checklist_accepted": ready.checklist_accepted, "dnd_confirmed": ready.dnd_confirmed}
+    opts = {
+        "checklist_accepted": ready.checklist_accepted,
+        "dnd_confirmed": ready.dnd_confirmed,
+        "camera_ready": ready.camera_ready,
+    }
     a = await session.get(ActivityAssignment, assignment_id)
     if a is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Activity not found")
@@ -362,6 +370,7 @@ async def room_preview(code: str, session: SessionDep, user: CurrentUser) -> dic
         "in_progress_attempt_id": running,
         "max_violations": a.max_violations,
         "require_fullscreen": a.require_fullscreen,
+        "require_camera": a.require_camera,
     }
 
 

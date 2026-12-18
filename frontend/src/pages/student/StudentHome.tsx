@@ -189,6 +189,7 @@ export default function StudentHome() {
           instructions={checking.instructions}
           maxViolations={checking.max_violations}
           requireFullscreen={checking.require_fullscreen}
+          requireCamera={!!checking.require_camera}
           loading={start.isPending}
           error={start.error}
           onStart={(checklist) => start.mutate({ id: checking.assignment_id, checklist })}

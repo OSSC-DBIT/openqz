@@ -473,6 +473,11 @@
             "$ref": "#/components/schemas/ReleaseMode",
             "default": "immediate"
           },
+          "require_camera": {
+            "default": false,
+            "title": "Require Camera",
+            "type": "boolean"
+          },
           "require_fullscreen": {
             "default": true,
             "title": "Require Fullscreen",
@@ -633,6 +638,17 @@
                 "type": "null"
               }
             ]
+          },
+          "require_camera": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Camera"
           },
           "require_fullscreen": {
             "anyOf": [
@@ -2633,6 +2649,11 @@
       "StartIn": {
         "description": "The pre-quiz checklist. Needed for a new attempt; resuming one ignores it.",
         "properties": {
+          "camera_ready": {
+            "default": false,
+            "title": "Camera Ready",
+            "type": "boolean"
+          },
           "checklist_accepted": {
             "default": false,
             "title": "Checklist Accepted",
@@ -3701,6 +3722,11 @@
               }
             ],
             "title": "Released At"
+          },
+          "require_camera": {
+            "default": false,
+            "title": "Require Camera",
+            "type": "boolean"
           },
           "require_fullscreen": {
             "title": "Require Fullscreen",

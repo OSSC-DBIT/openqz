@@ -1,9 +1,12 @@
-import { BellOff, ShieldAlert } from 'lucide-react';
-import { useId, useState } from 'react';
+import { BellOff, Camera, MonitorX, ShieldAlert } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { StartChecklist } from '../api/types';
 import { Button, ErrorText, Modal } from '../components/ui';
 import { isIos } from '../pwa';
+import { CameraPreview } from './CameraPreview';
+import { cameraProblem, startCamera, stopCamera, useCamera } from './camera';
 import { enterFullscreen } from './fullscreen';
+import { useSecondScreen } from './guards';
 
 type Device = 'android' | 'ios' | 'computer';
 
@@ -14,6 +17,13 @@ function device(): Device {
 }
 
 /** How to silence calls on this kind of device. Browsers cannot see Do Not Disturb, so the student declares it. */
+/** Latest value of `v`, for a cleanup that runs on unmount. */
+function useStartedRef(v: boolean) {
+  const r = useRef(v);
+  r.current = v;
+  return r;
+}
+
 const SILENCE: Record<Device, string[]> = {
   android: [
     'Swipe down from the top and turn on Do Not Disturb.',
@@ -36,12 +46,15 @@ const SILENCE: Record<Device, string[]> = {
  * Shown before every new attempt (a resumed one skips it): how to take the quiz, how to silence
  * calls on this device, and the teacher's own instructions. Start needs "Do Not Disturb is on"
  * answered Yes and "I have read this" ticked; both are saved on the attempt for the teacher.
+ * With camera proctoring the camera must be on and have seen the student (it then stays on for
+ * the quiz), and a second screen must be disconnected.
  */
 export function PreQuizChecklist({
   title,
   instructions,
   maxViolations,
   requireFullscreen,
+  requireCamera = false,
   startLabel = 'Start',
   loading,
   error,
@@ -52,6 +65,7 @@ export function PreQuizChecklist({
   instructions: string | null;
   maxViolations: number;
   requireFullscreen: boolean;
+  requireCamera?: boolean;
   startLabel?: string;
   loading?: boolean;
   error?: unknown;
@@ -62,10 +76,27 @@ export function PreQuizChecklist({
   const [read, setRead] = useState(false);
   const ids = useId();
   const dev = device();
-  const ready = dnd === 'yes' && read;
+  const cam = useCamera();
+  const secondScreen = useSecondScreen();
+  const camReady = !requireCamera || (cam.status === 'running' && cam.calibrated);
+  const ready = dnd === 'yes' && read && camReady && !secondScreen;
+  const camProblem = cameraProblem(cam);
+  const [started, setStarted] = useState(false);
+  const startedRef = useStartedRef(started);
+  // the camera stays on for the quiz once it starts; closing the checklist turns it off
+  useEffect(
+    () => () => {
+      if (!startedRef.current) stopCamera();
+    },
+    [startedRef],
+  );
+  const close = () => {
+    stopCamera();
+    onClose();
+  };
 
   return (
-    <Modal open onClose={onClose} title={`Before you start: ${title}`}>
+    <Modal open onClose={close} title={`Before you start: ${title}`}>
       <section aria-labelledby={`${ids}-rules`}>
         <h3 id={`${ids}-rules`} className="flex items-center gap-2 font-bold">
           <ShieldAlert className="h-4 w-4 text-brand-ink" aria-hidden /> Quiz rules
@@ -79,6 +110,7 @@ export function PreQuizChecklist({
             Switching apps or tabs, pressing Back, reloading the page, opening the quiz on a second device, or a call covering the screen each count as a warning.{' '}
             {maxViolations > 0 ? <b>After {maxViolations} warnings the quiz is submitted by itself.</b> : 'Your teacher sees every warning.'}
           </li>
+          <li>Copying, pasting and right-clicking are blocked and count as a warning. So does a split screen or a small window: keep the quiz full size.</li>
           <li>If your internet drops, the quiz pauses and your answers are kept. Do not reload: it carries on by itself when you are back online. The timer keeps running.</li>
         </ul>
       </section>
@@ -94,6 +126,46 @@ export function PreQuizChecklist({
         </ol>
         <p className="mt-2 text-xs text-muted">A website cannot turn this on for you or tell if it is on. A call that covers the quiz counts as leaving it, so this is up to you.</p>
       </section>
+
+      {requireCamera && (
+        <section aria-labelledby={`${ids}-cam`} className="banner mt-4 p-3">
+          <h3 id={`${ids}-cam`} className="flex items-center gap-2 font-bold">
+            <Camera className="h-4 w-4 text-brand-ink" aria-hidden /> Camera check
+          </h3>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
+            <li>Your camera checks that you are alone and not using a phone. It runs on this device only: no video or photo is sent or saved. Your teacher sees notes such as "phone in view".</li>
+            <li>
+              <b>A phone or another person in view, or turning the camera off, counts as a warning.</b> Looking down or away and leaving the camera's view are shown to your teacher to review.
+            </li>
+            <li>Sit facing a light, with your face in the middle of the picture. Keep the camera on until you submit.</li>
+          </ul>
+          <div className="mt-3 flex flex-wrap items-start gap-3">
+            {cam.status === 'running' ? (
+              <CameraPreview className="w-40" />
+            ) : (
+              <Button variant="secondary" loading={cam.status === 'starting'} onClick={() => void startCamera()}>
+                <Camera className="h-4 w-4" aria-hidden /> Turn on the camera
+              </Button>
+            )}
+            <div className="min-w-0 flex-1 text-sm" aria-live="polite">
+              {cam.status === 'starting' && <p>Starting the camera. The first time can take a minute while the checks download.</p>}
+              {cam.status === 'running' && !cam.calibrated && <p>Look at the screen for a few seconds.</p>}
+              {cam.status === 'running' && cam.calibrated && <p className="font-semibold text-emerald-700 dark:text-emerald-300">Ready: the camera can see you.</p>}
+            </div>
+          </div>
+          {camProblem && (
+            <p role="alert" className="mt-2 text-sm font-semibold text-red-700 dark:text-red-300">
+              {camProblem}
+            </p>
+          )}
+        </section>
+      )}
+
+      {secondScreen && (
+        <p role="alert" className="banner mt-4 flex items-start gap-2 p-3 text-sm font-semibold text-red-700 dark:text-red-300">
+          <MonitorX className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> A second screen is connected. Disconnect it to start: a second screen during the quiz counts as a warning.
+        </p>
+      )}
 
       {instructions && (
         <section aria-labelledby={`${ids}-teacher`} className="mt-4">
@@ -128,7 +200,7 @@ export function PreQuizChecklist({
 
       <ErrorText error={error} />
       <div className="mt-4 flex justify-end gap-2">
-        <Button variant="secondary" onClick={onClose}>
+        <Button variant="secondary" onClick={close}>
           Not now
         </Button>
         <Button
@@ -136,7 +208,8 @@ export function PreQuizChecklist({
           disabled={!ready}
           onClick={() => {
             if (requireFullscreen) enterFullscreen(); // inside the click: browsers refuse full screen later
-            onStart({ checklist_accepted: true, dnd_confirmed: true });
+            setStarted(true);
+            onStart({ checklist_accepted: true, dnd_confirmed: true, ...(requireCamera ? { camera_ready: true } : {}) });
           }}
         >
           {startLabel}

@@ -195,6 +195,11 @@ class ActivityAssignment(UUIDPk, Timestamped, Base):
     max_violations: Mapped[int] = mapped_column(Integer, default=3)
     # Player hides the questions until the student is in full screen (where the browser supports it).
     require_fullscreen: Mapped[bool] = mapped_column(Boolean, default=True, server_default="true")
+    # Camera proctoring: the student's camera checks the attempt on the device (no video is
+    # sent). A new attempt needs the camera working (`camera_ready`); see services/proctor_risk.py.
+    require_camera: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Email students when assigned / when scores are released (needs SMTP).
     notify: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     # Optional note from the teacher or club organiser, shown to students before they start.
@@ -307,6 +312,8 @@ class Attempt(UUIDPk, Base):
         DateTime(timezone=True), nullable=True
     )
     dnd_confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Camera proctoring was on and the camera saw the student before the start (None: not asked).
+    camera_ready: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     score: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     max_score: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=Decimal("0"))
     needs_manual: Mapped[bool] = mapped_column(Boolean, default=False)

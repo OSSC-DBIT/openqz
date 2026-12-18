@@ -242,6 +242,7 @@ export interface AssignmentInfo {
   time_limit_seconds: number | null;
   max_violations: number;
   require_fullscreen: boolean;
+  require_camera?: boolean;
   notify: boolean;
   instructions: string | null;
   is_room: boolean;
@@ -284,6 +285,7 @@ export interface MyActivity {
   /** Shown in the pre-quiz checklist. */
   max_violations: number;
   require_fullscreen: boolean;
+  require_camera?: boolean;
 }
 
 /** The pre-quiz checklist sent with a new start (a resumed attempt needs none). */
@@ -291,6 +293,8 @@ export interface StartChecklist {
   checklist_accepted: boolean;
   /** "My phone is on Do Not Disturb and calls are silenced": only true may start. */
   dnd_confirmed: boolean;
+  /** camera proctoring: the camera is on and saw the student */
+  camera_ready?: boolean;
 }
 
 export interface AttemptState {
@@ -311,6 +315,7 @@ export interface AttemptState {
   violations: number;
   max_violations: number;
   require_fullscreen: boolean;
+  require_camera?: boolean;
   /** The student's Do Not Disturb answer before starting (null: started before the checklist). */
   dnd_confirmed: boolean | null;
   attempt_no: number;
@@ -394,6 +399,11 @@ export interface ReportStudent {
   /** Answer to "Do Not Disturb is on" in the pre-quiz checklist (null: not started, or before the checklist). */
   dnd_confirmed: boolean | null;
   checklist_accepted_at: string | null;
+  /** camera proctoring was on and the camera saw the student at the start (null: not asked) */
+  camera_ready?: boolean | null;
+  /** review risk 0..1 from the integrity events (an order to review in, never a verdict) */
+  risk?: number | null;
+  review_band?: ReviewBand | null;
   submit_reason: string | null;
   late: boolean;
   submitted_at: string | null;
@@ -520,6 +530,7 @@ export interface RoomPreview {
   in_progress_attempt_id: string | null;
   max_violations: number;
   require_fullscreen: boolean;
+  require_camera?: boolean;
 }
 
 // ---------------------------------------------------------------- admin statistics
@@ -583,4 +594,14 @@ export interface AdminStats {
   totals: StatsTotals;
   departments: DepartmentStats[];
   faculty: FacultyStats[];
+}
+
+export type ReviewBand = 'ok' | 'worth_a_look' | 'review_first';
+
+/** The review risk of one attempt (backend services/proctor_risk.py). */
+export interface AttemptReview {
+  risk: number;
+  band: ReviewBand;
+  reasons: { area: string; vote: number; reason: string }[];
+  features: Record<string, number>;
 }

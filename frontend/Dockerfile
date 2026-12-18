@@ -17,7 +17,8 @@ CMD ["pnpm", "dev"]
 # ---------- build ----------
 FROM deps AS build
 COPY . .
-RUN pnpm build
+# camera proctoring: MediaPipe runtime and models into public/mediapipe/ (skips files already there)
+RUN pnpm models && pnpm build
 
 # ---------- web: nginx serving the SPA and proxying /api ----------
 FROM nginx:1.27-alpine AS web

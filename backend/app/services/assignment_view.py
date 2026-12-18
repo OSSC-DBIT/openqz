@@ -41,6 +41,7 @@ async def assignment_out(session: AsyncSession, a: ActivityAssignment) -> Assign
         time_limit_seconds=a.time_limit_seconds,
         max_violations=a.max_violations,
         require_fullscreen=a.require_fullscreen,
+        require_camera=a.require_camera,
         notify=a.notify,
         instructions=a.instructions,
         is_room=a.is_room,

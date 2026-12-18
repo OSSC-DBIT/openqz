@@ -67,8 +67,8 @@ export async function passChecklist(page: Page, startLabel = 'Start') {
   await d.getByRole('button', { name: startLabel, exact: true }).click();
 }
 
-/** A class with a two-question quiz assigned to it (no full screen, 3 warnings allowed). */
-export async function seedQuiz(request: APIRequestContext, title: string) {
+/** A class with a two-question quiz assigned to it (no full screen, 3 warnings allowed; `settings` overrides). */
+export async function seedQuiz(request: APIRequestContext, title: string, settings: Record<string, unknown> = {}) {
   const c = await seedClass(request);
   const t = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.facEmail, password: PW } }));
   const H = { Authorization: `Bearer ${t.access_token}` };
@@ -77,7 +77,7 @@ export async function seedQuiz(request: APIRequestContext, title: string) {
     await ok(await request.post(`/api/v1/activities/${act.id}/questions`, { headers: H, data: { type: 'mcq', stem, marks: 1, options: [{ text: 'Right', correct: true }, { text: 'Wrong' }] } }));
   }
   const asg = await ok<{ id: string }>(
-    await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], max_violations: 3, require_fullscreen: false } }),
+    await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], max_violations: 3, require_fullscreen: false, ...settings } }),
   );
   return { c, H, asg };
 }

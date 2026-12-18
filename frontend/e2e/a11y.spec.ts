@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN, ADMIN_PW, login, seedQuiz } from './helpers';
+import { ADMIN, ADMIN_PW, PW, login, seedQuiz } from './helpers';
 
 /** Automated WCAG 2.1 AA checks (axe-core) on the main screens. */
 const STUDENT = process.env.E2E_STUDENT_EMAIL ?? 'student@openqz.dev';
@@ -105,6 +105,42 @@ async function checklistAndPause(page: Page, title: string, request: Parameters<
 
 test('pre-quiz checklist and the offline pause', async ({ page, request }) => {
   await checklistAndPause(page, 'A11y checklist quiz', request);
+});
+
+/** Camera proctoring: the checklist with the camera on (Chrome's fake camera, see playwright.config.ts), then the camera gate. */
+test.describe('camera proctoring', () => {
+  test.use({ permissions: ['camera'] });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`checklist camera step and the camera gate (${colorScheme})`, async ({ page, request }) => {
+      test.slow();
+      await page.emulateMedia({ colorScheme });
+      const title = `A11y camera ${colorScheme}`;
+      const { c, asg } = await seedQuiz(request, title, { require_camera: true });
+      await login(page, c.stuEmail);
+      await page.locator('article', { has: page.getByRole('heading', { name: title }) }).getByRole('button', { name: 'Start', exact: true }).click();
+      const d = page.getByRole('dialog', { name: /^Before you start/ });
+      await d.getByRole('button', { name: 'Turn on the camera' }).click();
+      await expect(d.getByText(/^Look at the screen/).first()).toBeVisible({ timeout: 60_000 });
+      await audit(page);
+      await d.getByRole('button', { name: 'Not now' }).click();
+
+      // the gate: a resumed attempt whose camera stopped
+      const t = await (await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.stuEmail, password: PW } })).json();
+      const st = await (await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: { Authorization: `Bearer ${t.access_token}` }, data: { checklist_accepted: true, dnd_confirmed: true, camera_ready: true } })).json();
+      await page.goto(`/play/${st.attempt_id}`);
+      await expect(page.getByRole('heading', { name: 'First question?' })).toBeVisible();
+      const gate = page.getByRole('dialog', { name: 'Camera needed' });
+      await expect(gate).toBeHidden({ timeout: 60_000 });
+      await audit(page); // the player with the camera thumbnail
+      await page.evaluate(() => {
+        const tracks = new Set(Array.from(document.querySelectorAll('video')).flatMap((v) => (v.srcObject as MediaStream | null)?.getVideoTracks() ?? []));
+        for (const tr of tracks) tr.dispatchEvent(new Event('ended'));
+      });
+      await page.getByRole('button', { name: 'Return to the quiz' }).click();
+      await expect(gate.getByRole('alert')).toBeVisible();
+      await audit(page);
+    });
+  }
 });
 
 
