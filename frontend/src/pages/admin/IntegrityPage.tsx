@@ -11,6 +11,22 @@ const KIND: Record<string, string> = {
   fullscreen_exit: 'Left full screen',
   second_device: 'Open in a second tab or device',
   offline: 'Internet connection lost (not a warning)',
+  clipboard: 'Tried to copy or paste',
+  context_menu: 'Right-clicked',
+  second_screen: 'A second screen was connected',
+  small_window: 'Made the quiz window small (split screen)',
+  devtools: 'Browser dev tools may be open (not a warning)',
+  automation: 'Browser run by automation software (not a warning)',
+  cam_phone: 'Camera: a phone in view',
+  cam_faces: 'Camera: another person in view',
+  cam_off: 'Camera turned off',
+  cam_look_down: 'Camera: looked down (review only)',
+  cam_glances: 'Camera: many glances down in a minute (review only)',
+  cam_look_away: 'Camera: turned away from the screen (review only)',
+  cam_no_face: 'Camera: no face in view (review only)',
+  cam_talking: 'Camera: mouth moving as if talking (review only)',
+  cam_hand: 'Camera: a hand held up in view (review only)',
+  cam_poor_light: 'Camera: too dark to check (review only)',
 };
 
 export default function IntegrityPage() {

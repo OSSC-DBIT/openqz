@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, downloadFile } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DeleteForever } from '../../components/DeleteForever';
-import type { GradingItem, Report, ReportStudent, RubricItem } from '../../api/types';
+import type { AttemptReview, GradingItem, Report, ReportStudent, ReviewBand, RubricItem } from '../../api/types';
 import { Badge, Button, Card, cx, EmptyState, ErrorText, Input, Loading, Modal, PageHeader, Spinner, Table, Td } from '../../components/ui';
 import { KIND_LABEL, TYPE_LABEL, fmtWhen, fromLocalInput, toLocalInput } from '../../components/quiz';
 import { ResponseView } from '../../components/ResponseView';
@@ -158,6 +158,8 @@ export default function ReportPage() {
                   {st.late && <Badge tone="amber">late</Badge>}
                   {st.violations > 0 && <Badge tone="red">{st.violations} {st.violations === 1 ? 'warning' : 'warnings'}</Badge>}
                   {st.dnd_confirmed && <Badge tone="green">DND confirmed</Badge>}
+                  {st.review_band === 'review_first' && <Badge tone="red">review first</Badge>}
+                  {st.review_band === 'worth_a_look' && <Badge tone="amber">worth a look</Badge>}
                   {st.blocked_attempt_id ? (
                     <Badge tone="red">blocked</Badge>
                   ) : (
@@ -367,7 +369,7 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
   const d = useQuery({
     queryKey: ['attempt-detail', attemptId],
     queryFn: () =>
-      api<{ student: { name: string; usn: string }; score: string | null; max_score: string; violations: number; submit_reason: string | null; can_unblock: boolean; unblocked_count: number; dnd_confirmed: boolean | null; checklist_accepted_at: string | null; items: TeacherItem[] }>(
+      api<{ student: { name: string; usn: string }; score: string | null; max_score: string; violations: number; submit_reason: string | null; can_unblock: boolean; unblocked_count: number; dnd_confirmed: boolean | null; checklist_accepted_at: string | null; require_camera?: boolean; camera_ready?: boolean | null; review?: AttemptReview; items: TeacherItem[] }>(
         `/activity-assignments/attempts/${attemptId}`,
       ),
   });
@@ -389,7 +391,9 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
             {d.data.submit_reason ? ` | submitted: ${d.data.submit_reason}` : ''}
             {d.data.unblocked_count > 0 ? ` | unblocked ${d.data.unblocked_count}x` : ''}
             {d.data.dnd_confirmed ? ` | DND confirmed${d.data.checklist_accepted_at ? ` ${fmtWhen(d.data.checklist_accepted_at)}` : ''}` : ''}
+            {d.data.camera_ready ? ' | camera on at the start' : ''}
           </p>
+          {d.data.review && <ReviewBox review={d.data.review} camera={!!d.data.require_camera} />}
           {d.data.can_unblock && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
               <span>Blocked: submitted automatically after too many warnings.</span>
@@ -621,5 +625,35 @@ function DueDialog({ id, current, allowLate, onClose, onDone }: { id: string; cu
         </div>
       </div>
     </Modal>
+  );
+}
+
+const BAND: Record<ReviewBand, { label: string; cls: string }> = {
+  review_first: { label: 'Review first', cls: 'border-red-200 bg-red-50 text-red-800 dark:border-red-900 dark:bg-red-950 dark:text-red-200' },
+  worth_a_look: { label: 'Worth a look', cls: 'border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200' },
+  ok: { label: 'Nothing unusual', cls: 'border-line' },
+};
+
+/** What the camera and the page checks saw, as a review order with its reasons: never a verdict by itself. */
+function ReviewBox({ review, camera }: { review: AttemptReview; camera: boolean }) {
+  const b = BAND[review.band];
+  const reasons = review.reasons.filter((r) => r.vote >= 0.25);
+  return (
+    <section aria-label="Review" className={cx('rounded-xl border p-3 text-sm', b.cls)}>
+      <p className="font-bold">
+        {b.label} <span className="font-normal">(risk {Math.round(review.risk * 100)}%)</span>
+      </p>
+      {reasons.length > 0 && (
+        <ul className="mt-1 list-disc pl-5">
+          {reasons.map((r) => (
+            <li key={r.area}>{r.reason}</li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-1 text-xs opacity-80">
+        {camera ? 'From the camera checks on the student\'s device and the page events (Integrity has the timeline). ' : 'From the page events (Integrity has the timeline). '}
+        Gaze and head checks are unreliable in poor light and on cheap cameras: look before you decide.
+      </p>
+    </section>
   );
 }

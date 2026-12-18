@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { api, setPlayerSession } from '../api/client';
 import { isNetworkError, isOnline, subscribeOnline } from '../api/connection';
+import type { CamEvent } from '../proctor/signals';
+import { devtoolsLikelyOpen, hasSecondScreen, windowTooSmall } from './guards';
 
 export interface ViolationResult {
   violations: number;
@@ -17,7 +19,17 @@ const LABEL: Record<string, string> = {
   page_reloaded: 'The page was reloaded or reopened.',
   fullscreen_exit: 'You left full screen.',
   second_device: 'This quiz is open in another tab or on another device.',
+  clipboard: 'Copying and pasting are not allowed in this quiz.',
+  context_menu: 'Right-clicking is not allowed in this quiz.',
+  second_screen: 'A second screen is connected. Disconnect it.',
+  small_window: 'The quiz window is too small (split screen or a small window). Keep the quiz full size.',
+  cam_phone: 'The camera saw a phone. Put it away.',
+  cam_faces: 'The camera saw another person. You must take the quiz alone.',
+  cam_off: 'The camera was turned off. Turn it on again to carry on.',
 };
+
+/** Logged for the teacher, never a warning (attempt_service.NOT_COUNTED): no popup for these. */
+const QUIET = new Set(['offline', 'devtools', 'automation', 'cam_look_down', 'cam_glances', 'cam_look_away', 'cam_no_face', 'cam_talking', 'cam_hand', 'cam_poor_light']);
 
 type Queued = { kind: string; meta?: Record<string, unknown> };
 const queueKey = (attemptId: string) => `oqz-queue-${attemptId}`;
@@ -64,6 +76,11 @@ export function clearIntegrityFlag(attemptId: string) {
  * Without a network nothing is lost: incidents wait in a queue (kept across a reload) and are
  * sent when the connection is back, so going offline is no way round the rules. The time spent
  * offline is sent as an `offline` event, which the server logs but never counts as a warning.
+ *
+ * Guards: copying, pasting, dropping text and right-clicking are blocked and reported; so are a
+ * second screen and a window made small (split screen, a floating window) for 3 s. Dev tools and
+ * browser automation are only logged. Camera events (camera.ts) arrive as `oqz-camera-event` and
+ * are sent as they are: the server decides which count.
  */
 export function useIntegrity(
   attemptId: string | undefined,
@@ -106,8 +123,8 @@ export function useIntegrity(
           const item = queue[0];
           try {
             const r = await send(item);
-            // an `offline` note is no warning: only tell the player if the attempt has ended
-            if (item.kind !== 'offline' || r.submitted) cb.current(item.kind, r);
+            // a note that is no warning: only tell the player if the attempt has ended
+            if (!QUIET.has(item.kind) || r.submitted) cb.current(item.kind, r);
           } catch (e) {
             if (isNetworkError(e)) return; // still offline: the next reconnect sends it
           }
@@ -131,7 +148,9 @@ export function useIntegrity(
         return;
       }
       send(item)
-        .then((r) => cb.current(item.kind, r))
+        .then((r) => {
+          if (!QUIET.has(item.kind) || r.submitted) cb.current(item.kind, r);
+        })
         .catch((e) => {
           if (isNetworkError(e)) keep(item);
         });
@@ -168,6 +187,52 @@ export function useIntegrity(
     } catch {
       /* ignore */
     }
+
+    // copy, cut, paste and drag-and-drop of text: blocked, and a warning
+    const onClip = (e: Event) => {
+      e.preventDefault();
+      report('clipboard');
+    };
+    // right-click: blocked; a warning with a mouse only (a long press on a phone opens it too)
+    let pointer = '';
+    const onPointer = (e: PointerEvent) => {
+      pointer = e.pointerType;
+      arm();
+    };
+    const onMenu = (e: MouseEvent) => {
+      e.preventDefault();
+      if (pointer === 'mouse') report('context_menu');
+    };
+    // a second screen, a small window and dev tools, checked every second
+    let ext = false;
+    let smallSince: number | null = null;
+    let smallReported = false;
+    let devtools = false;
+    const watch = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      const nowExt = hasSecondScreen();
+      if (nowExt && !ext) report('second_screen');
+      ext = nowExt;
+      if (windowTooSmall()) {
+        smallSince ??= Date.now();
+        if (!smallReported && Date.now() - smallSince >= 3000) {
+          smallReported = true;
+          report('small_window');
+        }
+      } else {
+        smallSince = null;
+        smallReported = false;
+      }
+      const dt = devtoolsLikelyOpen();
+      if (dt && !devtools) deliver({ kind: 'devtools', meta: { eid: newEventId() } });
+      devtools = dt;
+    }, 1000);
+    if (navigator.webdriver) deliver({ kind: 'automation', meta: { eid: newEventId() } });
+    // the camera's own events: sent as they are (no 2 s merge, and not paused by a file picker)
+    const onCam = (e: Event) => {
+      const c = (e as CustomEvent<CamEvent>).detail;
+      deliver({ kind: c.kind, meta: { ...c.meta, eid: newEventId() } });
+    };
 
     const onVis = () => {
       if (document.visibilityState === 'hidden') report('visibility_hidden');
@@ -218,7 +283,10 @@ export function useIntegrity(
     window.addEventListener('focus', onFocus);
     window.addEventListener('popstate', onPop);
     window.addEventListener('beforeunload', onBeforeUnload);
-    window.addEventListener('pointerdown', arm);
+    window.addEventListener('pointerdown', onPointer);
+    for (const k of ['copy', 'cut', 'paste', 'drop'] as const) document.addEventListener(k, onClip);
+    document.addEventListener('contextmenu', onMenu);
+    window.addEventListener('oqz-camera-event', onCam);
     window.addEventListener('keydown', onKey);
     document.addEventListener('fullscreenchange', onFs);
     window.addEventListener('oqz-integrity-pause', onPauseReq);
@@ -230,7 +298,11 @@ export function useIntegrity(
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('beforeunload', onBeforeUnload);
-      window.removeEventListener('pointerdown', arm);
+      window.removeEventListener('pointerdown', onPointer);
+      for (const k of ['copy', 'cut', 'paste', 'drop'] as const) document.removeEventListener(k, onClip);
+      document.removeEventListener('contextmenu', onMenu);
+      window.removeEventListener('oqz-camera-event', onCam);
+      clearInterval(watch);
       window.removeEventListener('keydown', onKey);
       document.removeEventListener('fullscreenchange', onFs);
       window.removeEventListener('oqz-integrity-pause', onPauseReq);

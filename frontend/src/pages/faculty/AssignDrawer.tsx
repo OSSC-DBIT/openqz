@@ -64,6 +64,7 @@ export function AssignDrawer({
   const [maxViol, setMaxViol] = useState(activity.kind === 'flashcards' || activity.kind === 'poll' ? 0 : 3);
   const [notify, setNotify] = useState(true);
   const [fullscreen, setFullscreen] = useState(true);
+  const [camera, setCamera] = useState(false);
   const [instructions, setInstructions] = useState('');
 
   const students = useQuery({
@@ -91,6 +92,7 @@ export function AssignDrawer({
           time_limit_seconds: timer ? Number(timer) * 60 : null,
           max_violations: maxViol,
           require_fullscreen: fullscreen,
+          require_camera: camera,
           notify,
           instructions: instructions.trim() || null,
         },
@@ -240,6 +242,12 @@ export function AssignDrawer({
           )}
           {check('Email students about it', notify, setNotify, `Sends an email when assigned, when a scheduled start time comes, and when you release ${unit.many} (if email is set up).`)}
           {check('Require full screen', fullscreen, setFullscreen, 'Questions stay hidden until the student is in full screen; leaving it counts as a warning. (iPhone browsers have no full screen, so it is skipped there.)')}
+          {check(
+            'Camera proctoring',
+            camera,
+            setCamera,
+            'The student turns the camera on before starting and keeps it on. It runs on their device: no video is sent or saved. A phone or another person in view, or the camera turned off, counts as a warning; looking down or away goes into a review score on the report. Students without a working camera cannot start. The first start downloads about 30 MB.',
+          )}
           <Field label="Tab switches / Back / reload allowed before auto-submit (0 = only record)">
             <Input type="number" min={0} max={50} value={maxViol} onChange={(e) => setMaxViol(Number(e.target.value))} />
           </Field>

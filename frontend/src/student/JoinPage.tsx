@@ -177,6 +177,7 @@ export default function JoinPage() {
           instructions={p.instructions}
           maxViolations={p.max_violations}
           requireFullscreen={p.require_fullscreen}
+          requireCamera={!!p.require_camera}
           startLabel="Join and start"
           loading={go.isPending}
           error={go.error}

@@ -7,8 +7,8 @@ import { Logo } from '../layouts/AppShell';
    backend/app/core/privacy.py equal to VERSION below: changing it asks everyone to agree again. */
 
 export const PRIVACY_CONTACT = 'osscdbit@gmail.com';
-const VERSION = '2026-11-22';
-const UPDATED = '22 November 2026';
+const VERSION = '2026-12-18';
+const UPDATED = '18 December 2026';
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -83,7 +83,10 @@ export default function PrivacyPage() {
             <b>Your work in OpenQZ</b>: the answers you give, your marks, the time you take, teacher feedback, and the activities and questions teachers and clubs create (including any images they upload).
           </p>
           <p>
-            <b>Fair-exam events</b> during quizzes and assignments: leaving full screen, switching tabs or apps, going Back, reloading, and opening the same attempt on a second device. They are counted so the teacher can see them; OpenQZ does not record your screen, camera or microphone.
+            <b>Fair-exam events</b> during quizzes and assignments: leaving full screen, switching tabs or apps, going Back, reloading, opening the same attempt on a second device, copying or pasting, right-clicking, a second screen, a small or split window, and signs of browser developer tools or automation. They are counted so the teacher can see them; OpenQZ does not record your screen or microphone.
+          </p>
+          <p>
+            <b>Camera checks</b>, only in quizzes where the teacher turns on camera proctoring, and only after you turn the camera on. The checks run on your own device: <b>no video, photo or face data leaves it, and nothing is recorded</b>. OpenQZ receives only short notes with a time, such as "phone in view", "another person in view", "looked down for 3 seconds", "no face in view" or "camera turned off", and a review score worked out from them, which your teacher sees with your attempt. The camera turns off when you submit or leave the quiz.
           </p>
           <p>
             <b>Security records</b>: when you sign in, failed sign-ins, password resets and important admin actions, with the network address they came from.

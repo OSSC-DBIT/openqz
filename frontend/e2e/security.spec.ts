@@ -169,7 +169,8 @@ test('no page breaks the content security policy (no inline styles or scripts) (
   const probe = await request.get('/login');
   test.skip(!probe.headers()['content-security-policy'], 'the development server sends no CSP; run against a production build');
   expect(probe.headers()['content-security-policy']).not.toContain('unsafe-inline');
-  expect(probe.headers()['content-security-policy']).not.toContain('unsafe-eval');
+  // no eval of JavaScript; WebAssembly may compile ('wasm-unsafe-eval', for the camera checks)
+  expect(probe.headers()['content-security-policy']).not.toMatch(/(^|\s)'unsafe-eval'/);
 
   const c = await seedClass(request);
   const H = await token(request, c.facEmail);

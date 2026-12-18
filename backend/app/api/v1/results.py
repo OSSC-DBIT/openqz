@@ -22,6 +22,7 @@ from app.models import (
     AssignmentTarget,
     Attempt,
     AttemptStatus,
+    IntegrityEvent,
     Role,
     RoomRemoval,
     SubmitReason,
@@ -29,7 +30,7 @@ from app.models import (
 )
 from app.schemas.activities import AssignmentOut, AssignUpdate
 from app.services import attempt_service as svc
-from app.services import audit
+from app.services import audit, proctor_risk
 from app.services.assignment_view import assignment_out
 from app.services.export_safe import attachment, safe_row
 from app.services.grading import MANUAL_TYPES, grade, strip_key
@@ -302,6 +303,35 @@ def dnd_text(confirmed: bool | None) -> str:
     return "" if confirmed is None else "yes" if confirmed else "no"
 
 
+REVIEW_WORDS = {"review_first": "review first", "worth_a_look": "worth a look", "ok": ""}
+
+
+async def events_of(
+    session: AsyncSession, attempt_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, list[proctor_risk.Event]]:
+    """Every integrity event of these attempts, for the review risk."""
+    out: dict[uuid.UUID, list[proctor_risk.Event]] = {i: [] for i in attempt_ids}
+    if not attempt_ids:
+        return out
+    rows = await session.execute(
+        select(
+            IntegrityEvent.attempt_id,
+            IntegrityEvent.kind,
+            IntegrityEvent.client_at,
+            IntegrityEvent.meta,
+        ).where(IntegrityEvent.attempt_id.in_(attempt_ids))
+    )
+    for aid, kind, at, meta in rows:
+        if aid is not None:
+            out[aid].append(proctor_risk.Event(kind, at, meta))
+    return out
+
+
+def attempt_review(att: Attempt, events: list[proctor_risk.Event]) -> dict[str, Any]:
+    """The review risk of one attempt (see services/proctor_risk.py)."""
+    return proctor_risk.review(events, att.started_at, att.submitted_at or svc.now())
+
+
 def unit_words(text: str, points: bool) -> str:
     """A club's reports count in points: the same columns, with the word changed."""
     if not points:
@@ -369,6 +399,12 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
     # name or team name typed when joining a club's room with the code
     team = {t.student_id: t.display_name for t in a.targets if t.student_id and t.display_name}
 
+    # the review risk of the attempt each row shows
+    shown_ids = [
+        (best_attempt(v) or max(v, key=lambda x: x.attempt_no)).id for v in by_student.values()
+    ]
+    events = await events_of(session, shown_ids)
+
     students: list[dict[str, Any]] = []
     best_list: list[Attempt] = []
     for sid in student_ids:
@@ -380,6 +416,7 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
         latest = atts[-1] if atts else None
         blocked = latest if latest is not None and svc.can_unblock(latest) else None
         shown = best or latest
+        risk = attempt_review(shown, events.get(shown.id, [])) if shown else None
         took = (
             round((best.submitted_at - best.started_at).total_seconds())
             if best and best.submitted_at
@@ -410,6 +447,10 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
                 # the pre-quiz checklist of the attempt that counts (None: started before it)
                 "dnd_confirmed": shown.dnd_confirmed if shown else None,
                 "checklist_accepted_at": shown.checklist_accepted_at if shown else None,
+                "camera_ready": shown.camera_ready if shown else None,
+                # ordering for a person to review, never a verdict
+                "risk": risk["risk"] if risk else None,
+                "review_band": risk["band"] if risk else None,
                 "submit_reason": best.submit_reason if best else None,
                 "late": bool(best and best.late),
                 "submitted_at": best.submitted_at if best else None,
@@ -559,6 +600,7 @@ async def results_csv(
                 "Pending grading",
                 "Violations",
                 "DND confirmed",
+                "Review",
                 "Submit reason",
                 "Late",
                 "Submitted at",
@@ -581,6 +623,7 @@ async def results_csv(
                     "yes" if s["needs_manual"] else "",
                     s["violations"],
                     dnd_text(s["dnd_confirmed"]),
+                    REVIEW_WORDS.get(s["review_band"] or "ok", ""),
                     s["submit_reason"] or "",
                     "yes" if s["late"] else "",
                     s["submitted_at"].isoformat() if s["submitted_at"] else "",
@@ -614,6 +657,14 @@ async def owned_attempt(
     if att is None or (user.role != Role.admin and att.assignment.activity.owner_id != user.id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Attempt not found")
     return att
+
+
+async def attempt_view(session: AsyncSession, att: Attempt) -> dict[str, Any]:
+    """The teacher's view of one attempt, with its review risk and reasons."""
+    events = (await events_of(session, [att.id]))[att.id]
+    out = teacher_view(att, await session.get(User, att.student_id))
+    out["review"] = attempt_review(att, events)
+    return out
 
 
 def teacher_view(att: Attempt, student: User | None) -> dict[str, Any]:
@@ -656,6 +707,8 @@ def teacher_view(att: Attempt, student: User | None) -> dict[str, Any]:
         "violations": att.violations,
         "dnd_confirmed": att.dnd_confirmed,
         "checklist_accepted_at": att.checklist_accepted_at,
+        "require_camera": att.assignment.require_camera,
+        "camera_ready": att.camera_ready,
         "unblocked_count": att.unblocked_count,
         "can_unblock": svc.can_unblock(att),
         "late": att.late,
@@ -668,7 +721,7 @@ async def attempt_detail(
     attempt_id: uuid.UUID, session: SessionDep, user: CreatorUser
 ) -> dict[str, Any]:
     att = await owned_attempt(session, attempt_id, user)
-    return teacher_view(att, await session.get(User, att.student_id))
+    return await attempt_view(session, att)
 
 
 class UnblockIn(BaseModel):
@@ -700,7 +753,7 @@ async def unblock_attempt(
         },
     )
     await session.commit()
-    return teacher_view(att, await session.get(User, att.student_id))
+    return await attempt_view(session, att)
 
 
 class GradeIn(BaseModel):
@@ -755,7 +808,7 @@ async def grade_answer(
     ans.graded_at = datetime.now(UTC)
     svc.recompute(att)
     await session.commit()
-    return teacher_view(att, await session.get(User, att.student_id))
+    return await attempt_view(session, att)
 
 
 @router.get("/{assignment_id}/grading")
@@ -872,6 +925,7 @@ def _xlsx(
             "yes" if x["needs_manual"] else "",
             x["violations"],
             dnd_text(x["dnd_confirmed"]),
+            REVIEW_WORDS.get(x["review_band"] or "ok", ""),
             x["submit_reason"] or "",
             "yes" if x["late"] else "",
             x["submitted_at"].strftime("%Y-%m-%d %H:%M") if x["submitted_at"] else "",
@@ -896,13 +950,14 @@ def _xlsx(
                 "To grade",
                 "Violations",
                 "DND confirmed",
+                "Review",
                 "Submitted by",
                 "Late",
                 "Submitted at (UTC)",
             ]
         ],
         st_rows,
-        [14, 26, *([22] if pts else []), 30, 12, 9, 9, 10, 10, 9, 10, 13, 13, 6, 18],
+        [14, 26, *([22] if pts else []), 30, 12, 9, 9, 10, 10, 9, 10, 13, 13, 13, 6, 18],
     )
     accuracy_col = 8 + len(team)
     for row in ws2.iter_rows(min_row=2, min_col=accuracy_col, max_col=accuracy_col):

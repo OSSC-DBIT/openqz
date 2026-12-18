@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock, Flame, Loader2, Maximize, WifiOff, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, ChevronLeft, ChevronRight, Clock, Flame, Loader2, Maximize, WifiOff, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams } from 'react-router';
@@ -8,6 +8,8 @@ import type { AttemptState, Feedback, PlayQuestion } from '../api/types';
 import { AuthImage, TILE_COLORS, fmtClock } from '../components/quiz';
 import { Button, Spinner, cx } from '../components/ui';
 import { amount, unitOf } from '../components/units';
+import { CameraPreview } from './CameraPreview';
+import { cameraProblem, holdCamera, releaseCamera, startCamera, useCamera } from './camera';
 import { clearIntegrityFlag, useIntegrity, violationText } from './useIntegrity';
 
 type Resp = Record<string, unknown>;
@@ -48,6 +50,40 @@ function FullscreenGate() {
           Enter full screen
         </button>
         {err && <p className="mt-3 text-sm text-red-300">{err}</p>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Camera proctoring: the questions stay hidden while the camera is off (after a reload, when it
+ * was turned off or another app took it). Turning it off mid-quiz is also a warning (`cam_off`).
+ */
+function CameraGate() {
+  const cam = useCamera();
+  const problem = cameraProblem(cam);
+  return (
+    <div role="dialog" aria-modal="true" aria-labelledby="cam-title" className="fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-[#2b0e1e] p-6 text-center text-white">
+      <div className="max-w-md">
+        <Camera className="mx-auto h-12 w-12 text-brand-200" aria-hidden />
+        <h2 id="cam-title" className="mt-4 text-2xl font-extrabold">
+          Camera needed
+        </h2>
+        <p className="mt-2 text-white/80">This quiz checks with your camera on this device (nothing is recorded or sent). The questions appear as soon as it is on. The timer keeps running.</p>
+        {cam.status === 'starting' ? (
+          <p className="mt-6 flex items-center justify-center gap-2 font-semibold" aria-live="polite">
+            <Spinner /> Starting the camera...
+          </p>
+        ) : (
+          <button autoFocus className="mt-6 rounded-xl bg-white px-6 py-3 text-lg font-extrabold text-[#2b0e1e] shadow-[inset_0_-4px_0_rgba(0,0,0,0.15)] hover:bg-white/90" onClick={() => void startCamera()}>
+            Turn on the camera
+          </button>
+        )}
+        {problem && cam.status !== 'starting' && (
+          <p role="alert" className="mt-3 text-sm text-red-300">
+            {problem}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -130,6 +166,15 @@ export default function PlayerPage() {
   const now = useNow(offset);
   const isFs = useIsFullscreen();
   const online = useOnline();
+  const cam = useCamera();
+  const needCam = !!state?.require_camera && state.status === 'in_progress';
+  // camera proctoring: the checklist left the camera on; after a reload it is turned on again
+  useEffect(() => {
+    if (!needCam) return;
+    holdCamera();
+    void startCamera();
+    return releaseCamera;
+  }, [needCam]);
 
   const finish = useCallback(
     (reason?: string) => {
@@ -390,11 +435,13 @@ export default function PlayerPage() {
   if (!state || !q) return <FullScreenMsg text={<Spinner />} />;
 
   const gated = state.require_fullscreen && state.status === 'in_progress' && document.fullscreenEnabled && !isFs;
+  const camGated = needCam && cam.status !== 'running';
   if (state.activity_kind === 'flashcards') {
     return (
       <>
         <Flashcards q={q} total={total} onGoto={goto} onFinish={submitAll} busy={busy} />
         {gated && <FullscreenGate />}
+        {camGated && <CameraGate />}
         {!online && <OfflinePause />}
       </>
     );
@@ -431,6 +478,7 @@ export default function PlayerPage() {
         </span>
         <span className="hidden truncate text-sm font-semibold text-white/70 sm:block">{state.activity_title}</span>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+          {needCam && <CameraPreview small />}
           {streak >= 2 && (
             <span className="flex items-center gap-1 rounded-lg bg-orange-500/20 px-2.5 py-1.5 text-sm font-bold text-orange-200" aria-label={`Streak: ${streak} correct in a row`}>
               <Flame className="h-4 w-4" aria-hidden /> {streak}
@@ -564,6 +612,7 @@ export default function PlayerPage() {
       </div>
 
       {gated && <FullscreenGate />}
+      {camGated && <CameraGate />}
       {!online && <OfflinePause />}
       {warning && (
         <Overlay>
@@ -697,9 +746,8 @@ function Answers({
           >
             {o.image_id && <AuthImage id={o.image_id} className="max-h-28 rounded-lg" />}
             <span>{o.text}</span>
-            <span className="absolute left-2.5 top-2.5 hidden h-6 w-6 place-items-center rounded-md bg-black/20 text-xs sm:grid" aria-hidden>
-              {i + 1}
-            </span>
+            {/* the number is drawn by CSS: as text it would not match the button's name (axe label-content-name-mismatch) */}
+            <span data-n={i + 1} className="absolute left-2.5 top-2.5 hidden h-6 w-6 place-items-center rounded-md bg-black/20 text-xs before:content-[attr(data-n)] sm:grid" aria-hidden />
             {t.type === 'multi_select' ? (
               <span className={cx('absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-md border-2 border-white', picked && 'bg-white')} aria-hidden>
                 {picked && <CheckCircle2 className="h-4 w-4" style={{ color: TILE_COLORS[i % TILE_COLORS.length] }} />}

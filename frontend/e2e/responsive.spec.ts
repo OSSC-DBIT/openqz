@@ -140,3 +140,37 @@ test.describe('fits every screen size', () => {
     await fits(s, `/student/review/${attemptId}`, (p) => expect(p.getByText(/Submitted|marks/i).first()).toBeVisible());
   });
 });
+
+test.describe('camera proctoring', () => {
+  test.use({ permissions: ['camera'] });
+  test('the checklist camera step and the camera gate fit every width', async ({ page, request }) => {
+    test.slow();
+    const c = await seedClass(request);
+    const t = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.facEmail, password: PW } }));
+    const H = { Authorization: `Bearer ${t.access_token}` };
+    const act = await ok<{ id: string }>(await request.post('/api/v1/activities', { headers: H, data: { title: 'Responsive camera quiz', kind: 'quiz', section_ids: [c.sectionId] } }));
+    await ok(await request.post(`/api/v1/activities/${act.id}/questions`, { headers: H, data: { type: 'mcq', stem: 'Camera question?', marks: 1, options: [{ text: 'Right', correct: true }, { text: 'Wrong' }] } }));
+    const asg = await ok<{ id: string }>(await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], require_fullscreen: false, require_camera: true } }));
+
+    await login(page, c.stuEmail);
+    const d = page.getByRole('dialog', { name: /^Before you start/ });
+    await page.locator('article', { has: page.getByRole('heading', { name: 'Responsive camera quiz' }) }).getByRole('button', { name: 'Start', exact: true }).click();
+    await d.getByRole('button', { name: 'Turn on the camera' }).click();
+    await fits(page, '/student', (p) => expect(p.getByRole('dialog', { name: /^Before you start/ }).getByText(/^Look at the screen/).first()).toBeVisible({ timeout: 60_000 }), { load: false });
+    await d.getByRole('button', { name: 'Not now' }).click();
+
+    const st = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.stuEmail, password: PW } }));
+    const SH = { Authorization: `Bearer ${st.access_token}` };
+    const att = await ok<{ attempt_id: string }>(await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: SH, data: { checklist_accepted: true, dnd_confirmed: true, camera_ready: true } }));
+    await page.goto(`/play/${att.attempt_id}`);
+    await expect(page.getByRole('dialog', { name: 'Camera needed' })).toBeHidden({ timeout: 60_000 });
+    await fits(page, `/play/${att.attempt_id}`, (p) => expect(p.getByRole('heading', { name: 'Camera question?' })).toBeVisible(), { load: false });
+    await page.evaluate(() => {
+      const tracks = new Set(Array.from(document.querySelectorAll('video')).flatMap((v) => (v.srcObject as MediaStream | null)?.getVideoTracks() ?? []));
+      for (const tr of tracks) tr.dispatchEvent(new Event('ended'));
+    });
+    await page.getByRole('button', { name: 'Return to the quiz' }).click();
+    await fits(page, `/play/${att.attempt_id}`, (p) => expect(p.getByRole('dialog', { name: 'Camera needed' })).toBeVisible(), { load: false });
+    await ok(await request.post(`/api/v1/attempts/${att.attempt_id}/submit`, { headers: SH }));
+  });
+});
