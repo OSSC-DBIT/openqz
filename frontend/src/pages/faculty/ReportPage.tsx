@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { api, downloadFile } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DeleteForever } from '../../components/DeleteForever';
-import type { AttemptReview, GradingItem, Report, ReportStudent, ReviewBand, RubricItem } from '../../api/types';
+import type { AttemptReview, GradingItem, Protection, Report, ReportStudent, ReviewBand, RubricItem } from '../../api/types';
 import { Badge, Button, Card, cx, EmptyState, ErrorText, Input, Loading, Modal, PageHeader, Spinner, Table, Td } from '../../components/ui';
 import { KIND_LABEL, TYPE_LABEL, fmtWhen, fromLocalInput, toLocalInput } from '../../components/quiz';
 import { ResponseView } from '../../components/ResponseView';
@@ -166,9 +166,11 @@ export default function ReportPage() {
                     st.submit_reason && st.submit_reason !== 'manual' && <Badge tone="neutral">auto: {st.submit_reason}</Badge>
                   )}
                   {st.unblocked > 0 && <Badge tone="neutral">unblocked {st.unblocked}x</Badge>}
+                  {asg.protect_questions && st.protection && <Badge tone={PROTECTION[st.protection].tone}>{PROTECTION[st.protection].label}</Badge>}
                 </div>
               </Td>
               <Td className="whitespace-nowrap text-right">
+                {asg.protect_questions && <PlainToggle assignmentId={asg.id} student={st} />}
                 {st.blocked_attempt_id && (
                   <Button variant="secondary" onClick={() => setUnblock(st)}>
                     <LockOpen className="h-4 w-4" /> Unblock
@@ -369,7 +371,7 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
   const d = useQuery({
     queryKey: ['attempt-detail', attemptId],
     queryFn: () =>
-      api<{ student: { name: string; usn: string }; score: string | null; max_score: string; violations: number; submit_reason: string | null; can_unblock: boolean; unblocked_count: number; dnd_confirmed: boolean | null; checklist_accepted_at: string | null; require_camera?: boolean; camera_ready?: boolean | null; review?: AttemptReview; items: TeacherItem[] }>(
+      api<{ student: { name: string; usn: string }; score: string | null; max_score: string; violations: number; submit_reason: string | null; can_unblock: boolean; unblocked_count: number; dnd_confirmed: boolean | null; checklist_accepted_at: string | null; require_camera?: boolean; camera_ready?: boolean | null; protect_questions?: boolean; protection?: Protection | null; review?: AttemptReview; items: TeacherItem[] }>(
         `/activity-assignments/attempts/${attemptId}`,
       ),
   });
@@ -392,6 +394,7 @@ function AttemptModal({ attemptId, unit, onClose, onGraded }: { attemptId: strin
             {d.data.unblocked_count > 0 ? ` | unblocked ${d.data.unblocked_count}x` : ''}
             {d.data.dnd_confirmed ? ` | DND confirmed${d.data.checklist_accepted_at ? ` ${fmtWhen(d.data.checklist_accepted_at)}` : ''}` : ''}
             {d.data.camera_ready ? ' | camera on at the start' : ''}
+            {d.data.protect_questions && d.data.protection ? ` | questions: ${PROTECTION[d.data.protection].label}` : ''}
           </p>
           {d.data.review && <ReviewBox review={d.data.review} camera={!!d.data.require_camera} />}
           {d.data.can_unblock && (
@@ -655,5 +658,26 @@ function ReviewBox({ review, camera }: { review: AttemptReview; camera: boolean 
         Gaze and head checks are unreliable in poor light and on cheap cameras: look before you decide.
       </p>
     </section>
+  );
+}
+
+/** How the device showed protected questions (the weakest it reported during the attempt). */
+const PROTECTION: Record<Protection, { label: string; tone: 'green' | 'amber' | 'neutral' | 'brand' }> = {
+  hardware: { label: 'protected: hardware', tone: 'green' },
+  software: { label: 'protected: software', tone: 'neutral' },
+  fallback: { label: 'protected: basic', tone: 'amber' },
+  plain: { label: 'plain text', tone: 'brand' },
+};
+
+/** Protected questions: let one student see them as plain text (a screen reader cannot read them). */
+function PlainToggle({ assignmentId, student }: { assignmentId: string; student: ReportStudent }) {
+  const plain = !!student.plain_questions;
+  const m = useMutation({
+    mutationFn: () => api(`/activity-assignments/${assignmentId}/students/${student.student_id}/plain-questions`, { method: 'PUT', json: { plain: !plain } }),
+  });
+  return (
+    <Button variant="ghost" loading={m.isPending} onClick={() => m.mutate()} aria-pressed={plain} title={plain ? 'Show this student protected questions again' : 'Show this student the questions as plain text (for a screen reader)'}>
+      {plain ? 'Protect again' : 'Plain text'}
+    </Button>
   );
 }

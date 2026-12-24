@@ -200,6 +200,11 @@ class ActivityAssignment(UUIDPk, Timestamped, Base):
     require_camera: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default=text("false")
     )
+    # Protected questions: each question is drawn, encoded and encrypted as a one-frame video on
+    # the student's device and played through the browser's DRM (services/protect.py).
+    protect_questions: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=text("false")
+    )
     # Email students when assigned / when scores are released (needs SMTP).
     notify: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
     # Optional note from the teacher or club organiser, shown to students before they start.
@@ -240,6 +245,27 @@ class AssignmentTarget(Base):
     )
     # Room of a club: the name or team name the student typed when joining with the code.
     display_name: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+
+class PlainQuestions(Base):
+    """A student the teacher lets see protected questions as plain text (a screen reader)."""
+
+    __tablename__ = "plain_questions"
+    __table_args__ = (
+        UniqueConstraint(
+            "assignment_id", "student_id", name="uq_plain_questions_assignment_student"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("activity_assignments.id", ondelete="CASCADE"), index=True
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    added_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class RoomRemoval(Base):
@@ -314,6 +340,10 @@ class Attempt(UUIDPk, Base):
     dnd_confirmed: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     # Camera proctoring was on and the camera saw the student before the start (None: not asked).
     camera_ready: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    # Protected questions: the attempt's content key ({"kid", "key", "pssh"}, hex / base64) and
+    # how the device showed them ("hardware", "software", "fallback", "plain"; None = not asked).
+    protect_key: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    protection: Mapped[str | None] = mapped_column(String(10), nullable=True)
     score: Mapped[Decimal | None] = mapped_column(Numeric(8, 2), nullable=True)
     max_score: Mapped[Decimal] = mapped_column(Numeric(8, 2), default=Decimal("0"))
     needs_manual: Mapped[bool] = mapped_column(Boolean, default=False)

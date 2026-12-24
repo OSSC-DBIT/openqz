@@ -174,3 +174,19 @@ test.describe('camera proctoring', () => {
     await ok(await request.post(`/api/v1/attempts/${att.attempt_id}/submit`, { headers: SH }));
   });
 });
+
+test('protected questions fit every width', async ({ page, request }) => {
+  const c = await seedClass(request);
+  const t = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.facEmail, password: PW } }));
+  const H = { Authorization: `Bearer ${t.access_token}` };
+  const act = await ok<{ id: string }>(await request.post('/api/v1/activities', { headers: H, data: { title: 'Responsive protected quiz', kind: 'quiz', section_ids: [c.sectionId] } }));
+  await ok(await request.post(`/api/v1/activities/${act.id}/questions`, { headers: H, data: { type: 'mcq', stem: 'A protected question that is long enough to wrap onto a second line on a phone?', marks: 1, options: [{ text: 'Right', correct: true }, { text: 'Wrong' }, { text: 'Also wrong' }, { text: 'Not this one' }] } }));
+  const asg = await ok<{ id: string }>(await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], require_fullscreen: false, protect_questions: true } }));
+  const st = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.stuEmail, password: PW } }));
+  const SH = { Authorization: `Bearer ${st.access_token}` };
+  const att = await ok<{ attempt_id: string }>(await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: SH, data: { checklist_accepted: true, dnd_confirmed: true } }));
+  await login(page, c.stuEmail);
+  await page.goto(`/play/${att.attempt_id}`); // once: each reload in the player is a warning
+  await fits(page, `/play/${att.attempt_id}`, (p) => expect(p.locator('[data-protection] :is(video, canvas):visible')).toBeVisible({ timeout: 30_000 }), { load: false });
+  await ok(await request.post(`/api/v1/attempts/${att.attempt_id}/submit`, { headers: SH }));
+});

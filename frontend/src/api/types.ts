@@ -243,6 +243,8 @@ export interface AssignmentInfo {
   max_violations: number;
   require_fullscreen: boolean;
   require_camera?: boolean;
+  /** Questions drawn as protected video (src/secure/); false for a student the teacher exempted. */
+  protect_questions?: boolean;
   notify: boolean;
   instructions: string | null;
   is_room: boolean;
@@ -286,6 +288,8 @@ export interface MyActivity {
   max_violations: number;
   require_fullscreen: boolean;
   require_camera?: boolean;
+  /** Questions drawn as protected video (src/secure/); false for a student the teacher exempted. */
+  protect_questions?: boolean;
 }
 
 /** The pre-quiz checklist sent with a new start (a resumed attempt needs none). */
@@ -316,6 +320,8 @@ export interface AttemptState {
   max_violations: number;
   require_fullscreen: boolean;
   require_camera?: boolean;
+  /** Questions drawn as protected video (src/secure/); false for a student the teacher exempted. */
+  protect_questions?: boolean;
   /** The student's Do Not Disturb answer before starting (null: started before the checklist). */
   dnd_confirmed: boolean | null;
   attempt_no: number;
@@ -401,6 +407,9 @@ export interface ReportStudent {
   checklist_accepted_at: string | null;
   /** camera proctoring was on and the camera saw the student at the start (null: not asked) */
   camera_ready?: boolean | null;
+  /** How the device showed protected questions (the weakest it reported). */
+  protection?: Protection | null;
+  plain_questions?: boolean;
   /** review risk 0..1 from the integrity events (an order to review in, never a verdict) */
   risk?: number | null;
   review_band?: ReviewBand | null;
@@ -531,6 +540,8 @@ export interface RoomPreview {
   max_violations: number;
   require_fullscreen: boolean;
   require_camera?: boolean;
+  /** Questions drawn as protected video (src/secure/); false for a student the teacher exempted. */
+  protect_questions?: boolean;
 }
 
 // ---------------------------------------------------------------- admin statistics
@@ -595,6 +606,9 @@ export interface AdminStats {
   departments: DepartmentStats[];
   faculty: FacultyStats[];
 }
+
+/** hardware: black in captures; software: ClearKey (development); fallback: split-frame canvas; plain: exempted by the teacher */
+export type Protection = 'hardware' | 'software' | 'fallback' | 'plain';
 
 export type ReviewBand = 'ok' | 'worth_a_look' | 'review_first';
 

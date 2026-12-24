@@ -23,6 +23,7 @@ from app.models import (
     Attempt,
     AttemptStatus,
     IntegrityEvent,
+    PlainQuestions,
     Role,
     RoomRemoval,
     SubmitReason,
@@ -396,6 +397,15 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
         u.id: u
         for u in (await session.scalars(select(User).where(User.id.in_(student_ids)))).unique()
     }
+    plain = (
+        set(
+            await session.scalars(
+                select(PlainQuestions.student_id).where(PlainQuestions.assignment_id == a.id)
+            )
+        )
+        if a.protect_questions
+        else set()
+    )
     # name or team name typed when joining a club's room with the code
     team = {t.student_id: t.display_name for t in a.targets if t.student_id and t.display_name}
 
@@ -448,6 +458,9 @@ async def build_report(session: AsyncSession, a: ActivityAssignment) -> dict[str
                 "dnd_confirmed": shown.dnd_confirmed if shown else None,
                 "checklist_accepted_at": shown.checklist_accepted_at if shown else None,
                 "camera_ready": shown.camera_ready if shown else None,
+                # protected questions: how the device showed them, and the teacher's exemption
+                "protection": shown.protection if shown else None,
+                "plain_questions": sid in plain,
                 # ordering for a person to review, never a verdict
                 "risk": risk["risk"] if risk else None,
                 "review_band": risk["band"] if risk else None,
@@ -709,6 +722,8 @@ def teacher_view(att: Attempt, student: User | None) -> dict[str, Any]:
         "checklist_accepted_at": att.checklist_accepted_at,
         "require_camera": att.assignment.require_camera,
         "camera_ready": att.camera_ready,
+        "protect_questions": att.assignment.protect_questions,
+        "protection": att.protection,
         "unblocked_count": att.unblocked_count,
         "can_unblock": svc.can_unblock(att),
         "late": att.late,
@@ -722,6 +737,63 @@ async def attempt_detail(
 ) -> dict[str, Any]:
     att = await owned_attempt(session, attempt_id, user)
     return await attempt_view(session, att)
+
+
+class PlainIn(BaseModel):
+    plain: bool
+
+
+@router.put("/{assignment_id}/students/{student_id}/plain-questions")
+async def set_plain_questions(
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+    body: PlainIn,
+    session: SessionDep,
+    user: CreatorUser,
+) -> dict[str, Any]:
+    """Let one student see protected questions as plain text (a screen reader cannot read the
+    video), or take that back. An attempt in progress follows at its next question."""
+    a = await owned(session, assignment_id, user)
+    if student_id not in await svc.target_student_ids(session, a):
+        has = await session.scalar(
+            select(Attempt.id).where(
+                Attempt.assignment_id == a.id, Attempt.student_id == student_id
+            )
+        )
+        if has is None:
+            raise HTTPException(status.HTTP_404_NOT_FOUND, "That student is not in this activity")
+    row = await session.scalar(
+        select(PlainQuestions).where(
+            PlainQuestions.assignment_id == a.id, PlainQuestions.student_id == student_id
+        )
+    )
+    if body.plain and row is None:
+        session.add(PlainQuestions(assignment_id=a.id, student_id=student_id, added_by=user.id))
+    elif not body.plain and row is not None:
+        await session.delete(row)
+    running = await session.scalar(
+        select(Attempt)
+        .where(
+            Attempt.assignment_id == a.id,
+            Attempt.student_id == student_id,
+            Attempt.status == AttemptStatus.in_progress,
+        )
+        .with_for_update(of=Attempt)
+    )
+    if running is not None:
+        if body.plain:
+            running.protection = "plain"
+        elif running.protection == "plain":
+            running.protection = None
+    audit.record(
+        session,
+        "assignment.plain_questions",
+        actor_id=user.id,
+        target=str(a.id),
+        meta={"student_id": str(student_id), "plain": body.plain},
+    )
+    await session.commit()
+    return {"student_id": student_id, "plain_questions": body.plain}
 
 
 class UnblockIn(BaseModel):

@@ -30,6 +30,9 @@ services:
       SMTP_SSL: "false"
       SMTP_USER: ""
       SMTP_PASSWORD: ""
+      # Protected questions: ClearKey in development (browser tests play the real pipeline).
+      # PROTECT_DRM=widevine-test in .env tries black screenshots on an Android phone (needs HTTPS).
+      PROTECT_DRM: ${PROTECT_DRM:-clearkey}
     volumes:
       - ./backend:/app
       - media:/data/media

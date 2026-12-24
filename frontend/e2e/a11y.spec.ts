@@ -213,3 +213,25 @@ test.describe('dark mode', () => {
     }
   });
 });
+
+/** Protected questions: the checklist's device note and the player with letter tiles. */
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`protected questions: checklist and player (${colorScheme})`, async ({ page, request }) => {
+    await page.emulateMedia({ colorScheme });
+    const title = `A11y protected ${colorScheme}`;
+    const { c, asg } = await seedQuiz(request, title, { protect_questions: true });
+    await login(page, c.stuEmail);
+    await page.locator('article', { has: page.getByRole('heading', { name: title }) }).getByRole('button', { name: 'Start', exact: true }).click();
+    const d = page.getByRole('dialog', { name: /^Before you start/ });
+    await expect(d.getByText(/basic protection|hides the questions/)).toBeVisible();
+    await audit(page);
+    await d.getByRole('button', { name: 'Not now' }).click();
+
+    const t = await (await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.stuEmail, password: PW } })).json();
+    const st = await (await request.post(`/api/v1/me/assignments/${asg.id}/start`, { headers: { Authorization: `Bearer ${t.access_token}` }, data: { checklist_accepted: true, dnd_confirmed: true } })).json();
+    await page.goto(`/play/${st.attempt_id}`);
+    await expect(page.locator('[data-protection="software"], [data-protection="fallback"]')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole('button', { name: /^Answer A/ })).toBeVisible();
+    await audit(page);
+  });
+}

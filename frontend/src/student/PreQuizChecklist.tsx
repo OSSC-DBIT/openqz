@@ -1,8 +1,9 @@
-import { BellOff, Camera, MonitorX, ShieldAlert } from 'lucide-react';
+import { BellOff, Camera, Lock, MonitorX, ShieldAlert } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { StartChecklist } from '../api/types';
 import { Button, ErrorText, Modal } from '../components/ui';
 import { isIos } from '../pwa';
+import { hardwareDrmAvailable } from '../secure/stage';
 import { CameraPreview } from './CameraPreview';
 import { cameraProblem, startCamera, stopCamera, useCamera } from './camera';
 import { enterFullscreen } from './fullscreen';
@@ -55,6 +56,7 @@ export function PreQuizChecklist({
   maxViolations,
   requireFullscreen,
   requireCamera = false,
+  protectQuestions = false,
   startLabel = 'Start',
   loading,
   error,
@@ -66,6 +68,8 @@ export function PreQuizChecklist({
   maxViolations: number;
   requireFullscreen: boolean;
   requireCamera?: boolean;
+  /** questions drawn as protected video: say how well this device protects them */
+  protectQuestions?: boolean;
   startLabel?: string;
   loading?: boolean;
   error?: unknown;
@@ -82,6 +86,15 @@ export function PreQuizChecklist({
   const ready = dnd === 'yes' && read && camReady && !secondScreen;
   const camProblem = cameraProblem(cam);
   const [started, setStarted] = useState(false);
+  const [hardware, setHardware] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!protectQuestions) return;
+    let gone = false;
+    void hardwareDrmAvailable().then((v) => !gone && setHardware(v));
+    return () => {
+      gone = true;
+    };
+  }, [protectQuestions]);
   const startedRef = useStartedRef(started);
   // the camera stays on for the quiz once it starts; closing the checklist turns it off
   useEffect(
@@ -126,6 +139,22 @@ export function PreQuizChecklist({
         </ol>
         <p className="mt-2 text-xs text-muted">A website cannot turn this on for you or tell if it is on. A call that covers the quiz counts as leaving it, so this is up to you.</p>
       </section>
+
+      {protectQuestions && (
+        <section aria-labelledby={`${ids}-prot`} className="banner mt-4 p-3" data-hardware={hardware === null ? 'checking' : String(hardware)}>
+          <h3 id={`${ids}-prot`} className="flex items-center gap-2 font-bold">
+            <Lock className="h-4 w-4 text-brand-ink" aria-hidden /> Protected questions
+          </h3>
+          <p className="mt-2 text-sm">
+            {hardware === null
+              ? 'Checking this device...'
+              : hardware
+                ? 'This device hides the questions from screenshots and screen recordings.'
+                : 'This device shows the questions with basic protection. They may flicker slightly; that is normal.'}
+          </p>
+          <p className="mt-1 text-xs text-muted">Questions are shown as pictures. If you use a screen reader, ask your teacher to give you plain text before you start.</p>
+        </section>
+      )}
 
       {requireCamera && (
         <section aria-labelledby={`${ids}-cam`} className="banner mt-4 p-3">

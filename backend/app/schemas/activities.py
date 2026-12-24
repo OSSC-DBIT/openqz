@@ -215,6 +215,8 @@ class AssignIn(BaseModel):
     require_fullscreen: bool = True
     # Camera proctoring (on the device, no video sent). Off unless the teacher turns it on.
     require_camera: bool = False
+    # Protected questions: drawn as encrypted video on the device (services/protect.py).
+    protect_questions: bool = False
     notify: bool = True
     # Optional note shown to students before they start.
     instructions: str | None = Field(default=None, max_length=5000)
@@ -242,6 +244,7 @@ class AssignUpdate(BaseModel):
     max_violations: int | None = Field(default=None, ge=0, le=50)
     require_fullscreen: bool | None = None
     require_camera: bool | None = None
+    protect_questions: bool | None = None
     notify: bool | None = None
     instructions: str | None = Field(default=None, max_length=5000)
     accepting_joins: bool | None = None
@@ -266,6 +269,7 @@ class AssignmentOut(BaseModel):
     max_violations: int
     require_fullscreen: bool
     require_camera: bool = False
+    protect_questions: bool = False
     notify: bool
     instructions: str | None = None
     is_room: bool = False

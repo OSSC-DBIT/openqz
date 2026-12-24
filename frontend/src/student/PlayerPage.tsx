@@ -8,7 +8,9 @@ import type { AttemptState, Feedback, PlayQuestion } from '../api/types';
 import { AuthImage, TILE_COLORS, fmtClock } from '../components/quiz';
 import { Button, Spinner, cx } from '../components/ui';
 import { amount, unitOf } from '../components/units';
+import { letter } from '../secure/render';
 import { CameraPreview } from './CameraPreview';
+import { ProtectedQuestion } from './ProtectedQuestion';
 import { cameraProblem, holdCamera, releaseCamera, startCamera, useCamera } from './camera';
 import { clearIntegrityFlag, useIntegrity, violationText } from './useIntegrity';
 
@@ -517,16 +519,32 @@ export default function PlayerPage() {
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-3 pb-28 sm:px-5 2xl:max-w-7xl" aria-label={`Question ${index + 1} of ${total}`}>
         {/* question card: top half, never taller than half the screen; a long question scrolls inside it */}
-        <div className="mb-3 flex max-h-[48vh] min-h-[24vh] flex-1 flex-col items-center justify-center-safe overflow-y-auto rounded-2xl bg-[#241f42] p-5 text-center shadow-[inset_0_-4px_0_rgba(0,0,0,0.25)] sm:p-8">
-          {t.stem_image_id && <AuthImage id={t.stem_image_id} className="mb-4 max-h-56 rounded-xl" />}
-          <h1 className="whitespace-pre-wrap text-xl font-bold leading-snug sm:text-3xl 2xl:text-4xl">{t.stem}</h1>
-          {t.type === 'multi_select' && (
+        <div
+          className={
+            state.protect_questions
+              ? // protected video: no rounded clip, scroll box or shadow around it, or Android cannot put the hardware-protected layer on screen (it shows black)
+                'mb-3 flex flex-col items-center justify-center bg-[#241f42] p-2 text-center sm:p-4'
+              : 'mb-3 flex max-h-[48vh] min-h-[24vh] flex-1 flex-col items-center justify-center-safe overflow-y-auto rounded-2xl bg-[#241f42] p-5 text-center shadow-[inset_0_-4px_0_rgba(0,0,0,0.25)] sm:p-8'
+          }
+        >
+          {state.protect_questions && attemptId ? (
+            <>
+              <h1 className="sr-only">Question {index + 1}</h1>
+              <ProtectedQuestion attemptId={attemptId} q={q} />
+            </>
+          ) : (
+            <>
+              {t.stem_image_id && <AuthImage id={t.stem_image_id} className="mb-4 max-h-56 rounded-xl" />}
+              <h1 className="whitespace-pre-wrap text-xl font-bold leading-snug sm:text-3xl 2xl:text-4xl">{t.stem}</h1>
+            </>
+          )}
+          {!state.protect_questions && t.type === 'multi_select' && (
             <div className="mt-3 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/80">{t.select_count ? `Select ${t.select_count} answers` : 'Select all correct answers'}</div>
           )}
         </div>
 
         {/* answers: bottom half */}
-        <Answers q={q} resp={resp} feedback={feedback} disabled={q.locked || !!feedback} onChoose={choose} instant={instant} />
+        <Answers q={q} resp={resp} feedback={feedback} disabled={q.locked || !!feedback} onChoose={choose} instant={instant} lettersOnly={!!state.protect_questions} />
 
         {/* question palette (free navigation only) */}
         {!state.linear && total > 1 && (
@@ -669,12 +687,15 @@ function Answers({
   disabled,
   instant,
   onChoose,
+  lettersOnly = false,
 }: {
   q: PlayQuestion;
   resp: Resp | null;
   feedback: Feedback | null;
   disabled: boolean;
   instant: boolean;
+  /** protected questions: the options are in the protected picture; the tiles show A, B, C */
+  lettersOnly?: boolean;
   onChoose: (patch: Resp, finalNow: boolean) => void;
 }) {
   const t = q.question;
@@ -721,7 +742,7 @@ function Answers({
             type="button"
             disabled={disabled}
             aria-pressed={picked}
-            aria-label={`Option ${i + 1}: ${o.text || 'image'}${right ? ', correct answer' : ''}`}
+            aria-label={lettersOnly ? `Answer ${letter(i)}${right ? ', correct answer' : ''}` : `Option ${i + 1}: ${o.text || 'image'}${right ? ', correct answer' : ''}`}
             data-option-index={i}
             onClick={() => {
               if (t.type === 'multi_select') {
@@ -744,10 +765,16 @@ function Answers({
             )}
             style={{ background: TILE_COLORS[i % TILE_COLORS.length] }}
           >
-            {o.image_id && <AuthImage id={o.image_id} className="max-h-28 rounded-lg" />}
-            <span>{o.text}</span>
-            {/* the number is drawn by CSS: as text it would not match the button's name (axe label-content-name-mismatch) */}
-            <span data-n={i + 1} className="absolute left-2.5 top-2.5 hidden h-6 w-6 place-items-center rounded-md bg-black/20 text-xs before:content-[attr(data-n)] sm:grid" aria-hidden />
+            {lettersOnly ? (
+              <span className="text-3xl sm:text-5xl">{letter(i)}</span>
+            ) : (
+              <>
+                {o.image_id && <AuthImage id={o.image_id} className="max-h-28 rounded-lg" />}
+                <span>{o.text}</span>
+                {/* the number is drawn by CSS: as text it would not match the button's name (axe label-content-name-mismatch) */}
+                <span data-n={i + 1} className="absolute left-2.5 top-2.5 hidden h-6 w-6 place-items-center rounded-md bg-black/20 text-xs before:content-[attr(data-n)] sm:grid" aria-hidden />
+              </>
+            )}
             {t.type === 'multi_select' ? (
               <span className={cx('absolute right-2.5 top-2.5 grid h-6 w-6 place-items-center rounded-md border-2 border-white', picked && 'bg-white')} aria-hidden>
                 {picked && <CheckCircle2 className="h-4 w-4" style={{ color: TILE_COLORS[i % TILE_COLORS.length] }} />}

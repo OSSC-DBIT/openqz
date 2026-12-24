@@ -212,6 +212,14 @@ test('no page breaks the content security policy (no inline styles or scripts) (
   await s.getByRole('button', { name: /Option 2: b/ }).click();
   await s.waitForTimeout(500);
 
+  // protected questions: drawn, encrypted and played as video (or the split-frame fallback)
+  const pasg = await ok<{ id: string }>(await request.post(`/api/v1/activities/${act.id}/assign`, { headers: H, data: { section_ids: [c.sectionId], require_fullscreen: false, protect_questions: true } }));
+  const S = await token(request, c.stuEmail);
+  const patt = await ok<{ attempt_id: string }>(await request.post(`/api/v1/me/assignments/${pasg.id}/start`, { headers: S, data: { checklist_accepted: true, dnd_confirmed: true } }));
+  await s.goto(`/play/${patt.attempt_id}`);
+  await expect(s.locator('[data-protection]:not([data-protection="starting"])')).toBeVisible({ timeout: 30_000 });
+  await s.waitForTimeout(500);
+
   // the admin screens, with a dialog open
   const a = await watch();
   await login(a, ADMIN, ADMIN_PW);
