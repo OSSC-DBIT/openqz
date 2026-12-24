@@ -19,7 +19,7 @@
  */
 import type { Detection, FaceLandmarker, FaceLandmarkerResult, HandLandmarker, NormalizedLandmark, ObjectDetector } from '@mediapipe/tasks-vision';
 import { type Box, type Enhancement, type Light, type LightStats, boxFromPoints, centreBox, classify, enhance, enhancementFor, measure } from './lighting';
-import { type PhoneHit, type PlainBox, phoneCrops, phoneScore, toFrame } from './tiles';
+import { PHONE_TILTS_DEG, type PhoneHit, type PlainBox, countedPhoneScore, fromTilted, phoneCrops, phoneScore, skinShare, toFrame } from './tiles';
 import { type CamEvent, type Frame, type Limits, type LiveState, SignalTracker, gazeFromBlendshapes, noseFromLandmarks, poseFromMatrix } from './signals';
 
 export type ProctorStatus = 'idle' | 'starting' | 'running' | 'denied' | 'unsupported' | 'error' | 'stopped';
@@ -76,6 +76,13 @@ export interface ProctorOptions {
   phoneDelegate?: 'auto' | 'GPU' | 'CPU';
   /** also check two zoomed crops beside the face, where phones are held (default true) */
   phoneCrops?: boolean;
+  /** also check a copy of the frame tilted 35 degrees one way, then the other (default true): finds phones held at an angle */
+  phoneTilts?: boolean;
+  /**
+   * Ask for the camera's widest view (default true): zoomed out where the camera allows it, and
+   * 16:9 on computers (many webcams cut the sides off at 640 x 480, where a phone is held).
+   */
+  wideView?: boolean;
   /** run the hand model: a hand held up counts, and makes weaker phone sightings count (default true) */
   detectHands?: boolean;
   /**
@@ -105,7 +112,7 @@ export const isAppleTouch = (): boolean =>
 
 export class CameraProctor {
   readonly tracker: SignalTracker;
-  private opts: Required<Pick<ProctorOptions, 'assetBase' | 'faceEveryMs' | 'phoneEveryMs' | 'detectPhones' | 'delegate' | 'phoneModel' | 'enhance' | 'faceExposure' | 'phoneCrops' | 'detectHands'>> & ProctorOptions;
+  private opts: Required<Pick<ProctorOptions, 'assetBase' | 'faceEveryMs' | 'phoneEveryMs' | 'detectPhones' | 'delegate' | 'phoneModel' | 'enhance' | 'faceExposure' | 'phoneCrops' | 'phoneTilts' | 'wideView' | 'detectHands'>> & ProctorOptions;
   private status: ProctorStatus = 'idle';
   private stream: MediaStream | null = null;
   private ownStream = false;
@@ -115,6 +122,10 @@ export class CameraProctor {
   private phone: ObjectDetector | null = null;
   private hand: HandLandmarker | null = null;
   private tile: HTMLCanvasElement | null = null;
+  private rot: HTMLCanvasElement | null = null;
+  private tiltIndex = 0;
+  /** the face's box and when it was last seen: a hand over the face hides the face from the face model */
+  private faceSeen: { box: PlainBox; at: number } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private lastPhoneAt = -Infinity;
   private phoneModelUsed: string | null = null;
@@ -131,7 +142,7 @@ export class CameraProctor {
   private readonly onVisibility = () => this.visibilityChanged();
 
   constructor(opts: ProctorOptions = {}) {
-    this.opts = { assetBase: '/mediapipe', faceEveryMs: 250, phoneEveryMs: 500, detectPhones: true, delegate: 'auto', phoneModel: 'lite2', enhance: 'auto', faceExposure: true, phoneCrops: true, detectHands: true, ...opts };
+    this.opts = { assetBase: '/mediapipe', faceEveryMs: 250, phoneEveryMs: 500, detectPhones: true, delegate: 'auto', phoneModel: 'lite2', enhance: 'auto', faceExposure: true, phoneCrops: true, phoneTilts: true, wideView: true, detectHands: true, ...opts };
     this.tracker = new SignalTracker(opts.limits);
   }
 
@@ -161,8 +172,11 @@ export class CameraProctor {
       this.stream = this.opts.stream ?? null;
       if (!this.stream) {
         if (!navigator.mediaDevices?.getUserMedia) return this.setStatus('unsupported', 'This browser cannot open the camera.');
-        this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
+        // computers: 16:9 shows the sides of the desk; phones: their front camera's own 4:3
+        const wide = this.opts.wideView && !matchMedia('(pointer: coarse)').matches;
+        this.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: wide ? 1280 : 640 }, height: { ideal: wide ? 720 : 480 } }, audio: false });
         this.ownStream = true;
+        if (this.opts.wideView) await this.zoomOut();
       }
     } catch (e) {
       const name = e instanceof DOMException ? e.name : '';
@@ -316,7 +330,8 @@ export class CameraProctor {
     if (!video || !this.face || this.hidden || video.readyState < 2 || !video.videoWidth) return;
 
     // the frame, small: measure its light, and enhance it when it is dark or backlit
-    const W = Math.min(480, video.videoWidth);
+    // the same height either way (360 px): a 16:9 frame keeps its sides
+    const W = Math.min(video.videoWidth / video.videoHeight > 1.5 ? 640 : 480, video.videoWidth);
     const H = Math.round((video.videoHeight * W) / video.videoWidth);
     this.work ??= document.createElement('canvas');
     if (this.work.width !== W || this.work.height !== H) {
@@ -355,6 +370,7 @@ export class CameraProctor {
     const points = r.faceLandmarks[0];
     if (points) frame.nose = noseFromLandmarks(points);
     this.lastBox = points ? boxFromPoints(points, W, H) : null;
+    if (this.lastBox) this.faceSeen = { box: { originX: this.lastBox.x0, originY: this.lastBox.y0, width: this.lastBox.x1 - this.lastBox.x0, height: this.lastBox.y1 - this.lastBox.y0 }, at: frame.t };
 
     let phones: PhoneHit[] | null = null;
     let hands: FrameInfo['hands'] = null;
@@ -364,8 +380,10 @@ export class CameraProctor {
       this.lastPhoneAt = frame.t;
       const p0 = performance.now();
       if (this.phone) {
-        phones = this.findPhones(this.phone, this.work, W, H, next);
-        frame.phone = Math.max(0, ...phones.map((p) => p.score));
+        phones = this.findPhones(this.phone, this.work, img.data, W, H, next);
+        // a hand on the face is not a phone: see countedPhoneScore (the face as last seen, within 2 s)
+        const face = this.faceSeen && frame.t - this.faceSeen.at < 2000 ? this.faceSeen.box : null;
+        frame.phone = Math.max(0, ...phones.map((p) => countedPhoneScore(p, face, this.tracker.limits.phoneStrong)));
       }
       if (this.hand) {
         hands = this.hand.detectForVideo(this.work, next()).landmarks;
@@ -398,16 +416,20 @@ export class CameraProctor {
     });
   }
 
-  /** The phone detector on the whole frame and on two zoomed crops beside the face; boxes in frame pixels. */
-  private findPhones(detector: ObjectDetector, work: HTMLCanvasElement, W: number, H: number, next: () => number): PhoneHit[] {
+  /**
+   * The phone detector on the whole frame, on two zoomed crops beside the face and on a tilted copy
+   * of the frame; boxes in frame pixels, each with the share of skin it holds (measured on the
+   * picture the detector saw).
+   */
+  private findPhones(detector: ObjectDetector, work: HTMLCanvasElement, pixels: Uint8ClampedArray, W: number, H: number, next: () => number): PhoneHit[] {
     const found: PhoneHit[] = [];
-    const add = (dets: Detection[], map: (b: PlainBox) => PlainBox) => {
+    const add = (dets: Detection[], map: (b: PlainBox) => PlainBox, seen: { data: Uint8ClampedArray; w: number; h: number }) => {
       for (const d of dets) {
         const score = phoneScore(d.categories);
-        if (d.boundingBox && score > 0) found.push({ box: map(d.boundingBox), score });
+        if (d.boundingBox && score > 0) found.push({ box: map(d.boundingBox), score, skin: skinShare(seen.data, seen.w, seen.h, d.boundingBox) });
       }
     };
-    add(detector.detectForVideo(work, next()).detections, (b) => ({ originX: b.originX, originY: b.originY, width: b.width, height: b.height }));
+    add(detector.detectForVideo(work, next()).detections, (b) => ({ originX: b.originX, originY: b.originY, width: b.width, height: b.height }), { data: pixels, w: W, h: H });
     if (this.opts.phoneCrops) {
       this.tile ??= document.createElement('canvas');
       const tctx = this.tile.getContext('2d');
@@ -417,11 +439,39 @@ export class CameraProctor {
           this.tile.width = Math.round(crop.w * scale);
           this.tile.height = Math.round(crop.h * scale);
           tctx.drawImage(work, crop.x, crop.y, crop.w, crop.h, 0, 0, this.tile.width, this.tile.height);
-          add(detector.detectForVideo(this.tile, next()).detections, (b) => toFrame(b, crop, scale));
+          const dets = detector.detectForVideo(this.tile, next()).detections;
+          if (dets.length) add(dets, (b) => toFrame(b, crop, scale), { data: tctx.getImageData(0, 0, this.tile.width, this.tile.height).data, w: this.tile.width, h: this.tile.height });
         }
       }
     }
+    if (this.opts.phoneTilts) {
+      // one tilt per check, in turn: a phone held at an angle is upright in one of them
+      const deg = PHONE_TILTS_DEG[this.tiltIndex++ % PHONE_TILTS_DEG.length];
+      this.rot ??= document.createElement('canvas');
+      if (this.rot.width !== W || this.rot.height !== H) {
+        this.rot.width = W;
+        this.rot.height = H;
+      }
+      const rctx = this.rot.getContext('2d', { willReadFrequently: true });
+      if (rctx) {
+        rctx.setTransform(1, 0, 0, 1, 0, 0);
+        rctx.clearRect(0, 0, W, H);
+        rctx.translate(W / 2, H / 2);
+        rctx.rotate((deg * Math.PI) / 180);
+        rctx.drawImage(work, -W / 2, -H / 2);
+        const dets = detector.detectForVideo(this.rot, next()).detections;
+        if (dets.length) add(dets, (b) => fromTilted(b, deg, W, H), { data: rctx.getImageData(0, 0, W, H).data, w: W, h: H });
+      }
+    }
     return found;
+  }
+
+  /** Zoom the camera all the way out where it allows it (some front cameras go below 1x): more of the room in view. */
+  private async zoomOut() {
+    const track = this.stream?.getVideoTracks()[0];
+    const zoom = (track?.getCapabilities?.() as { zoom?: { min: number; max: number } } | undefined)?.zoom;
+    if (!track || !zoom || !(zoom.min < zoom.max)) return;
+    await track.applyConstraints({ advanced: [{ zoom: zoom.min } as MediaTrackConstraintSet] }).catch(() => {});
   }
 
   /** Reads what the camera lets a page control (Image Capture constraints; mostly Chrome on Android). */

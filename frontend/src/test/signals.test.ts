@@ -145,11 +145,14 @@ describe('people, phones and talking', () => {
 
   it('counts a faint phone when a hand is held up, not without one', () => {
     const noHand = calibrated();
-    for (const t of [10_000, 11_000, 12_000]) expect(noHand.push(still(t, { phone: 0.15, hands: 0 }))).toEqual([]);
+    for (const t of [10_000, 11_000, 12_000]) expect(noHand.push(still(t, { phone: 0.18, hands: 0 }))).toEqual([]);
+    // a hand alone scores about 0.1: not enough any more, even twice
+    const handOnly = calibrated();
+    for (const t of [10_000, 11_000, 12_000]) expect(handOnly.push(still(t, { phone: 0.12, hands: 1 }))).toEqual([]);
     const withHand = calibrated();
-    expect(withHand.push(still(10_000, { phone: 0.15, hands: 1 }))).toEqual([]);
+    expect(withHand.push(still(10_000, { phone: 0.18, hands: 1 }))).toEqual([]);
     expect(withHand.state.hand).toBe(true);
-    expect(withHand.push(still(11_000, { phone: 0.12, hands: 1 }))).toEqual([{ kind: 'cam_phone', at: 11_000, meta: { score: 0.12, hand: 1 } }]);
+    expect(withHand.push(still(11_000, { phone: 0.16, hands: 1 }))).toEqual([{ kind: 'cam_phone', at: 11_000, meta: { score: 0.16, hand: 1 } }]);
   });
 
   it('records a hand held up for 2 s or more', () => {

@@ -80,7 +80,8 @@ export const DEFAULT_LIMITS: Limits = {
   cooldownMs: 15_000,
   phoneStrong: 0.45,
   phoneWeak: 0.25,
-  phoneWithHand: 0.1,
+  // was 0.1: a hand alone reached it (sightings that are mostly skin no longer count at all, tiles.ts)
+  phoneWithHand: 0.15,
   handMs: 2000,
   phoneHits: 2,
   phoneWindow: 3,
