@@ -31,7 +31,7 @@ Found a security issue? Do **not** open a public issue. Report it privately thro
 | Transport | sniffing | TLS at the edge (Let's Encrypt), HSTS one year |
 | Consent | using data without people knowing | a Privacy Policy page (`/privacy`, contact osscdbit@gmail.com); sign-in needs the "I agree" tick (password and Google), checked after the password so it reveals nothing; the date and policy version are saved on the account (`privacy_accepted_at`, `privacy_version`) and in the audit log; a new `PRIVACY_VERSION` asks everyone again |
 | Accountability | misuse | audit log of sign-ins, failures, lockouts, resets, imports, credential downloads, assignments and score releases |
-| Dependencies | known CVEs | pip-audit and pnpm audit block CI |
+| Dependencies | known CVEs | pip-audit and pnpm audit block CI (one ignore: GHSA-rr9w-vmjp-9cg9, Pillow `ImageMath`, not used by OpenQZ and not fixed upstream yet; remove it when Pillow ships a fix) |
 
 ## Latest results (2026-11-22)
 
