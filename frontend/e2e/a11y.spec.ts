@@ -44,6 +44,13 @@ test('privacy policy page', async ({ page }) => {
   await audit(page);
 });
 
+test('terms of use page', async ({ page }) => {
+  await page.goto('/terms');
+  await expect(page.getByRole('heading', { name: 'Terms of Use', level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Privacy Policy' }).first()).toHaveAttribute('href', '/privacy');
+  await audit(page);
+});
+
 test('student home', async ({ page }) => {
   await signIn(page, STUDENT, STUDENT_PW);
   await expect(page.getByRole('heading', { name: /Hi,/ })).toBeVisible();

@@ -71,6 +71,7 @@ test.describe('fits every screen size', () => {
     await fits(page, '/forgot-password', (p) => expect(p.getByRole('button').first()).toBeVisible());
     await fits(page, '/live', heading('Join a live game'));
     await fits(page, '/privacy', heading('Privacy Policy'));
+    await fits(page, '/terms', heading('Terms of Use'));
   });
 
   test('admin screens', async ({ page }) => {

@@ -95,7 +95,7 @@ Both deletes ask you to type the activity's title and your own password. After 5
 
 ## 6. Privacy
 
-- The **Privacy Policy** is at `/privacy` (linked from the sign-in page and the landing page footer). Everyone ticks **I agree** before signing in; OpenQZ saves the date and the policy version on the account and in the audit log (`privacy_accepted`). Live-game guests are told by the join screen. Questions and data requests go to **osscdbit@gmail.com**.
+- The **Privacy Policy** is at `/privacy` (linked from the sign-in page and the landing page footer). Everyone ticks **I agree** before signing in; OpenQZ saves the date and the policy version on the account and in the audit log (`privacy_accepted`). Live-game guests are told by the join screen. Questions and data requests go to **osscdbit@gmail.com**. The **Terms of Use** are at `/terms` (linked from the same places and the live-game join screen); they need no tick: bump `VERSION` and `UPDATED` in `TermsPage.tsx` when they change.
 - When the policy changes in a way people should agree to again, a developer updates the page and `PRIVACY_VERSION` (`backend/app/core/privacy.py`): everyone is asked once more at their next sign-in.
 - Emails and phone numbers are stored encrypted. Search finds them only by the whole address or number.
 - Credential slips contain passwords: print, hand out, then delete the PDF from the server.

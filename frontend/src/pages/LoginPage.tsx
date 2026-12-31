@@ -289,6 +289,10 @@ export default function LoginPage() {
             .{' '}
             <Link className="underline" to="/privacy">
               Privacy Policy
+            </Link>{' '}
+            |{' '}
+            <Link className="underline" to="/terms">
+              Terms of Use
             </Link>
           </p>
         </div>

@@ -630,6 +630,9 @@ export default function LandingPage() {
               <Link to="/privacy" className="hover:text-[#ff5cb0]">
                 Privacy Policy
               </Link>
+              <Link to="/terms" className="hover:text-[#ff5cb0]">
+                Terms of Use
+              </Link>
               <a href="mailto:osscdbit@gmail.com" className="hover:text-[#ff5cb0]">
                 osscdbit@gmail.com
               </a>

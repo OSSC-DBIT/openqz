@@ -122,6 +122,7 @@ const router = createBrowserRouter([
     { path: '/', element: <RootRoute /> },
     { path: '/login', element: <LoginPage /> },
     { path: '/privacy', lazy: page(() => import('./pages/PrivacyPage')) },
+    { path: '/terms', lazy: page(() => import('./pages/TermsPage')) },
     { path: '/change-password', element: <ChangePasswordPage /> },
     { path: '/forgot-password', element: <ForgotPasswordPage /> },
     { path: '/reset-password', element: <ResetPasswordPage /> },

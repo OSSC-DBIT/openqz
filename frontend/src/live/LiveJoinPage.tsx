@@ -127,6 +127,10 @@ export default function LiveJoinPage() {
                   />
                   <span className="mt-1 block text-xs text-muted">
                     Shown on the big screen{user ? ` (you are signed in as ${user.full_name})` : ''}. Keep it friendly. By joining you agree to the{' '}
+                    <Link to="/terms" target="_blank" className="underline">
+                      Terms of Use
+                    </Link>{' '}
+                    and the{' '}
                     <Link to="/privacy" target="_blank" className="underline">
                       Privacy Policy
                     </Link>
