@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import { api } from '../../api/client';
 import type { Activity, AssignmentInfo, StudentBrief } from '../../api/types';
 import { ClassPicker } from '../../components/pieces';
-import { Button, ErrorText, Field, Input, Modal, Select, Textarea, cx } from '../../components/ui';
+import { Badge, Button, ErrorText, Field, Input, Modal, Select, Textarea, cx } from '../../components/ui';
 import { fromLocalInput, toLocalInput } from '../../components/quiz';
 import { useClassOptions } from './LibraryPage';
 import { CLUB_SCORING_LABEL, SCORING_LABEL, type HostView, type LiveScoring } from '../../live/api';
@@ -103,12 +103,19 @@ export function AssignDrawer({
   });
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const check = (label: string, value: boolean, set: (v: boolean) => void, hint?: string) => (
+  // beta: new features still being tried in class (camera proctoring, protected questions)
+  const check = (label: string, value: boolean, set: (v: boolean) => void, hint?: string, beta = false) => (
     <label className="flex items-start gap-2 text-sm">
       <input type="checkbox" className="mt-1" checked={value} onChange={(e) => set(e.target.checked)} />
       <span>
         {label}
+        {beta && (
+          <span className="ml-1.5 inline-block align-middle">
+            <Badge tone="amber">Beta</Badge>
+          </span>
+        )}
         {hint && <span className="block text-xs text-muted">{hint}</span>}
+        {beta && <span className="block text-xs text-muted">Beta: still being tried out. Test it on a practice quiz with a few students before using it in an exam.</span>}
       </span>
     </label>
   );
@@ -249,6 +256,7 @@ export function AssignDrawer({
             camera,
             setCamera,
             'The student turns the camera on before starting and keeps it on. It runs on their device: no video is sent or saved. A phone or another person in view, or the camera turned off, counts as a warning; looking down or away goes into a review score on the report. Students without a working camera cannot start. The first start downloads about 30 MB.',
+            true,
           )}
           {graded &&
             check(
@@ -256,6 +264,7 @@ export function AssignDrawer({
               protect,
               setProtect,
               'Each question is drawn as a protected picture on the student\'s device. On most Android phones (Chrome or the installed app) screenshots, screen recordings and Circle to Search show black. Computers, iPhones and other phones get basic protection: a screenshot holds about half of the text, mixed with noise. Screen readers cannot read them: in the report you can give one student plain text. A second phone can still photograph the screen.',
+              true,
             )}
           <Field label="Tab switches / Back / reload allowed before auto-submit (0 = only record)">
             <Input type="number" min={0} max={50} value={maxViol} onChange={(e) => setMaxViol(Number(e.target.value))} />

@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { PW, login, ok, seedQuiz } from './helpers';
+import { PW, login, ok, seedClass, seedQuiz } from './helpers';
 
 // Protected questions. The dev stack runs ClearKey (compose.dev.yaml): the real draw, encode,
 // encrypt and play path, decrypted in software. Headless Chromium has no hardware Widevine, so the
@@ -108,4 +108,29 @@ test('the checklist says how well the device protects the questions; a teacher c
   await page.goto(`/play/${st.attempt_id}`);
   await expect(page.getByRole('heading', { name: 'First question?' })).toBeVisible();
   await expect(page.locator('[data-protection]')).toHaveCount(0);
+});
+
+test('a teacher sees both new features marked Beta when sharing, and can tick them', async ({ page, request }) => {
+  const c = await seedClass(request);
+  const t = await ok<{ access_token: string }>(await request.post('/api/v1/auth/login', { data: { privacy_accepted: true, email: c.facEmail, password: PW } }));
+  const H = { Authorization: `Bearer ${t.access_token}` };
+  const act = await ok<{ id: string }>(await request.post('/api/v1/activities', { headers: H, data: { title: 'Beta share quiz', kind: 'quiz', section_ids: [c.sectionId] } }));
+  await ok(await request.post(`/api/v1/activities/${act.id}/questions`, { headers: H, data: { type: 'mcq', stem: 'Beta question?', marks: 1, options: [{ text: 'Right', correct: true }, { text: 'Wrong' }] } }));
+
+  await login(page, c.facEmail);
+  await page.goto(`/faculty/activities/${act.id}`);
+  await page.getByRole('button', { name: 'Assign or host' }).click();
+  const d = page.getByRole('dialog');
+  const camera = d.getByRole('checkbox', { name: /^Camera proctoring\s*Beta/ });
+  const protect = d.getByRole('checkbox', { name: /^Protected questions\s*Beta/ });
+  await expect(camera).not.toBeChecked(); // both off by default
+  await expect(protect).not.toBeChecked();
+  await expect(d.getByText(/^Beta: still being tried out/).first()).toBeVisible();
+  await protect.check();
+  await d.getByRole('button', { name: 'Assign', exact: true }).click();
+  await expect(page).toHaveURL(/\/faculty\/reports\//);
+  const id = page.url().split('/faculty/reports/')[1].split(/[?#/]/)[0];
+  const asg = await ok<{ protect_questions: boolean; require_camera: boolean }>(await request.get(`/api/v1/activity-assignments/${id}`, { headers: H }));
+  expect(asg.protect_questions).toBe(true);
+  expect(asg.require_camera).toBe(false);
 });
