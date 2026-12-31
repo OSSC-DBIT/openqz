@@ -5,7 +5,8 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, HTTPException, status
+import anyio
+from fastapi import APIRouter, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,6 +20,7 @@ from app.models import (
     AssignmentTarget,
     Attempt,
     AttemptStatus,
+    PlainQuestions,
     Role,
     RoomRemoval,
     SubmitReason,
@@ -26,6 +28,7 @@ from app.models import (
 )
 from app.services import attempt_service as svc
 from app.services import live_service
+from app.services import protect as protect_svc
 from app.services.attempt_service import AttemptError
 
 router = APIRouter(tags=["play"])
@@ -116,6 +119,8 @@ def attempt_state(att: Attempt) -> dict[str, Any]:
         "violations": att.violations,
         "max_violations": a.max_violations,
         "require_fullscreen": a.require_fullscreen,
+        "require_camera": a.require_camera,
+        "protect_questions": protect_svc.protected(att),
         "instructions": a.instructions,
         "dnd_confirmed": att.dnd_confirmed,
         "attempt_no": att.attempt_no,
@@ -161,6 +166,8 @@ async def my_activities(session: SessionDep, user: CurrentUser) -> dict[str, lis
             "uses_points": a.activity.uses_points,
             "max_violations": a.max_violations,
             "require_fullscreen": a.require_fullscreen,
+            "require_camera": a.require_camera,
+            "protect_questions": a.protect_questions,
         }
         if done and not item["can_start"]:
             completed.append(item)
@@ -177,6 +184,8 @@ class StartIn(BaseModel):
     checklist_accepted: bool = False
     # "My phone is on Do Not Disturb and calls are silenced": only Yes may start.
     dnd_confirmed: bool = False
+    # Camera proctoring: the camera is on and saw the student (only asked when the quiz needs it).
+    camera_ready: bool = False
 
 
 @router.post("/me/assignments/{assignment_id}/start")
@@ -188,7 +197,11 @@ async def start(
 ) -> dict[str, Any]:
     _student(user)
     ready = body or StartIn()
-    opts = {"checklist_accepted": ready.checklist_accepted, "dnd_confirmed": ready.dnd_confirmed}
+    opts = {
+        "checklist_accepted": ready.checklist_accepted,
+        "dnd_confirmed": ready.dnd_confirmed,
+        "camera_ready": ready.camera_ready,
+    }
     a = await session.get(ActivityAssignment, assignment_id)
     if a is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Activity not found")
@@ -208,6 +221,17 @@ async def start(
             att = await svc.start_or_resume(session, a2, u2, **opts)
         except AttemptError as exc:
             raise http(exc) from exc
+    if a.protect_questions and att.protection is None:
+        # a student the teacher exempted sees plain text (a screen reader)
+        exempt = await session.scalar(
+            select(PlainQuestions.id).where(
+                PlainQuestions.assignment_id == att.assignment_id,
+                PlainQuestions.student_id == att.student_id,
+            )
+        )
+        if exempt is not None:
+            att.protection = "plain"
+            await session.commit()
     return attempt_state(att)
 
 
@@ -277,6 +301,95 @@ async def violation(
 ) -> dict[str, Any]:
     att = await my_attempt(session, attempt_id, user, lock=True)
     return await svc.record_violation(session, att, body.kind, body.meta, body.session_id)
+
+
+# ---------------------------------------------------------------- protected questions
+
+
+async def _protected_attempt(session: AsyncSession, attempt_id: uuid.UUID, user: User) -> Attempt:
+    """The attempt, only while its protected questions may be shown (licence gate)."""
+    att = await my_attempt(session, attempt_id, user, lock=True)
+    await svc.expire_if_needed(session, att)
+    if not protect_svc.active(att):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            detail={"code": "not_active", "message": "This attempt is not in progress"},
+        )
+    return att
+
+
+@router.get("/attempts/{attempt_id}/protect")
+async def protect_config(
+    attempt_id: uuid.UUID, session: SessionDep, user: CurrentUser
+) -> dict[str, Any]:
+    """The attempt's content key and licence addresses (`drm` None: use the fallback)."""
+    att = await _protected_attempt(session, attempt_id, user)
+    had = bool(att.protect_key)
+    await protect_svc.ensure_key(att)
+    out = protect_svc.drm_config(att)
+    if not had and att.protect_key:
+        await session.commit()
+    return out
+
+
+class ClearKeyIn(BaseModel):
+    kids: list[str] = Field(max_length=8)
+    type: str | None = None
+
+
+@router.post("/attempts/{attempt_id}/licence/clearkey")
+async def licence_clearkey(
+    attempt_id: uuid.UUID, body: ClearKeyIn, session: SessionDep, user: CurrentUser
+) -> dict[str, Any]:
+    att = await _protected_attempt(session, attempt_id, user)
+    return protect_svc.clearkey_licence(att, body.kids)
+
+
+@router.post("/attempts/{attempt_id}/licence/widevine")
+async def licence_widevine(
+    attempt_id: uuid.UUID, request: Request, session: SessionDep, user: CurrentUser
+) -> Response:
+    """Forward the phone's Widevine licence request to Google's test proxy, only while the
+    attempt is in progress: a submitted or expired attempt gets no licence."""
+    att = await _protected_attempt(session, attempt_id, user)
+    if (att.protect_key or {}).get("mode") != "widevine-test":
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No Widevine key for this attempt")
+    challenge = await request.body()
+    if not challenge or len(challenge) > protect_svc.LICENCE_MAX_BYTES:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Bad licence request")
+    await session.commit()  # let go of the row lock while Google answers
+    try:
+        code, licence = await anyio.to_thread.run_sync(protect_svc.forward_licence, challenge)
+    except OSError as exc:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            detail={
+                "code": "licence_unavailable",
+                "message": "The licence server is not answering",
+            },
+        ) from exc
+    if code != 200 or len(licence) > protect_svc.LICENCE_MAX_BYTES:
+        raise HTTPException(
+            status.HTTP_502_BAD_GATEWAY,
+            detail={"code": "licence_refused", "message": f"The licence server answered {code}"},
+        )
+    return Response(licence, media_type="application/octet-stream")
+
+
+class ProtectionIn(BaseModel):
+    level: str = Field(pattern=r"^(hardware|software|fallback)$")
+
+
+@router.post("/attempts/{attempt_id}/protection", status_code=204)
+async def protection_level(
+    attempt_id: uuid.UUID, body: ProtectionIn, session: SessionDep, user: CurrentUser
+) -> Response:
+    """The device says how it showed the questions; the report keeps the weakest."""
+    att = await my_attempt(session, attempt_id, user, lock=True)
+    if protect_svc.active(att):
+        protect_svc.note_level(att, body.level)
+    await session.commit()
+    return Response(status_code=204)
 
 
 @router.get("/attempts/{attempt_id}/review")
@@ -362,6 +475,8 @@ async def room_preview(code: str, session: SessionDep, user: CurrentUser) -> dic
         "in_progress_attempt_id": running,
         "max_violations": a.max_violations,
         "require_fullscreen": a.require_fullscreen,
+        "require_camera": a.require_camera,
+        "protect_questions": a.protect_questions,
     }
 
 

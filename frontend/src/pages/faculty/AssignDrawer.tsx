@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import { api } from '../../api/client';
 import type { Activity, AssignmentInfo, StudentBrief } from '../../api/types';
 import { ClassPicker } from '../../components/pieces';
-import { Button, ErrorText, Field, Input, Modal, Select, Textarea, cx } from '../../components/ui';
+import { Badge, Button, ErrorText, Field, Input, Modal, Select, Textarea, cx } from '../../components/ui';
 import { fromLocalInput, toLocalInput } from '../../components/quiz';
 import { useClassOptions } from './LibraryPage';
 import { CLUB_SCORING_LABEL, SCORING_LABEL, type HostView, type LiveScoring } from '../../live/api';
@@ -64,6 +64,8 @@ export function AssignDrawer({
   const [maxViol, setMaxViol] = useState(activity.kind === 'flashcards' || activity.kind === 'poll' ? 0 : 3);
   const [notify, setNotify] = useState(true);
   const [fullscreen, setFullscreen] = useState(true);
+  const [camera, setCamera] = useState(false);
+  const [protect, setProtect] = useState(false);
   const [instructions, setInstructions] = useState('');
 
   const students = useQuery({
@@ -91,6 +93,8 @@ export function AssignDrawer({
           time_limit_seconds: timer ? Number(timer) * 60 : null,
           max_violations: maxViol,
           require_fullscreen: fullscreen,
+          require_camera: camera,
+          protect_questions: protect,
           notify,
           instructions: instructions.trim() || null,
         },
@@ -99,12 +103,19 @@ export function AssignDrawer({
   });
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
-  const check = (label: string, value: boolean, set: (v: boolean) => void, hint?: string) => (
+  // beta: new features still being tried in class (camera proctoring, protected questions)
+  const check = (label: string, value: boolean, set: (v: boolean) => void, hint?: string, beta = false) => (
     <label className="flex items-start gap-2 text-sm">
       <input type="checkbox" className="mt-1" checked={value} onChange={(e) => set(e.target.checked)} />
       <span>
         {label}
+        {beta && (
+          <span className="ml-1.5 inline-block align-middle">
+            <Badge tone="amber">Beta</Badge>
+          </span>
+        )}
         {hint && <span className="block text-xs text-muted">{hint}</span>}
+        {beta && <span className="block text-xs text-muted">Beta: still being tried out. Test it on a practice quiz with a few students before using it in an exam.</span>}
       </span>
     </label>
   );
@@ -240,6 +251,21 @@ export function AssignDrawer({
           )}
           {check('Email students about it', notify, setNotify, `Sends an email when assigned, when a scheduled start time comes, and when you release ${unit.many} (if email is set up).`)}
           {check('Require full screen', fullscreen, setFullscreen, 'Questions stay hidden until the student is in full screen; leaving it counts as a warning. (iPhone browsers have no full screen, so it is skipped there.)')}
+          {check(
+            'Camera proctoring',
+            camera,
+            setCamera,
+            'The student turns the camera on before starting and keeps it on. It runs on their device: no video is sent or saved. A phone or another person in view, or the camera turned off, counts as a warning; looking down or away goes into a review score on the report. Students without a working camera cannot start. The first start downloads about 30 MB.',
+            true,
+          )}
+          {graded &&
+            check(
+              'Protected questions',
+              protect,
+              setProtect,
+              'Each question is drawn as a protected picture on the student\'s device. On most Android phones (Chrome or the installed app) screenshots, screen recordings and Circle to Search show black. Computers, iPhones and other phones get basic protection: a screenshot holds about half of the text, mixed with noise. Screen readers cannot read them: in the report you can give one student plain text. A second phone can still photograph the screen.',
+              true,
+            )}
           <Field label="Tab switches / Back / reload allowed before auto-submit (0 = only record)">
             <Input type="number" min={0} max={50} value={maxViol} onChange={(e) => setMaxViol(Number(e.target.value))} />
           </Field>

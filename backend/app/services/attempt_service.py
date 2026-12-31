@@ -217,12 +217,15 @@ async def start_or_resume(
     *,
     checklist_accepted: bool = False,
     dnd_confirmed: bool = False,
+    camera_ready: bool = False,
 ) -> Attempt:
     """Resume the attempt in progress, or start a new one.
 
     A new attempt needs the pre-quiz checklist: the student ticked "I have read this" and
     answered Yes to "my phone is on Do Not Disturb and calls are silenced". Both are kept on
-    the attempt so the teacher can see them next to any warnings. Resuming asks nothing."""
+    the attempt so the teacher can see them next to any warnings. With camera proctoring on, the
+    camera must be working and see the student first (`camera_ready`). Resuming asks nothing
+    (the player asks for the camera again itself)."""
     if not await is_target(session, a, student):
         raise AttemptError("not_assigned", "This activity is not assigned to you", 403)
     activity = await session.get(Activity, a.activity_id)
@@ -264,6 +267,12 @@ async def start_or_resume(
             "A call that covers the screen counts as leaving the quiz.",
             409,
         )
+    if a.require_camera and not camera_ready:
+        raise AttemptError(
+            "camera_required",
+            "This quiz needs your camera. Allow it and look at the screen before you start.",
+            409,
+        )
 
     t = now()
     limit = a.time_limit_seconds or activity.time_limit_seconds
@@ -283,6 +292,7 @@ async def start_or_resume(
         late=w.late,
         checklist_accepted_at=t,
         dnd_confirmed=True,
+        camera_ready=True if a.require_camera else None,
         max_score=sum((Decimal(q["marks"]) for q in snapshot), Decimal("0"))
         if graded
         else Decimal("0"),
@@ -499,9 +509,24 @@ async def save_answer(
 # ---------------------------------------------------------------- integrity
 
 
-# Logged for the teacher's timeline, never counted as a warning: a dropped connection is not
-# the student's doing (the player hides the questions until it is back).
-NOT_COUNTED = frozenset({"offline"})
+# Logged for the teacher's timeline, never counted as a warning:
+# - a dropped connection is not the student's doing (the player hides the questions until it is back);
+# - camera checks that are noisy in dim rooms, with glasses or on cheap cameras (looking down or
+#   away, no face, talking, a hand, poor light): they raise the review risk instead
+#   (services/proctor_risk.py). A phone, another person in view and the camera turned off DO count;
+# - dev tools and browser automation: best effort, easy to fake or to trigger by accident.
+CAMERA_REVIEW_ONLY = frozenset(
+    {
+        "cam_look_down",
+        "cam_glances",
+        "cam_look_away",
+        "cam_no_face",
+        "cam_talking",
+        "cam_hand",
+        "cam_poor_light",
+    }
+)
+NOT_COUNTED = frozenset({"offline", "devtools", "automation"}) | CAMERA_REVIEW_ONLY
 
 
 async def record_violation(

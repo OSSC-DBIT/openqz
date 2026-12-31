@@ -67,7 +67,10 @@ jobs:
           diff -u ../docs/api/openapi.json /tmp/openapi.json || {
             echo "::error::Run scripts/export_openapi.py and commit docs/api/openapi.json"; exit 1; }
       - name: Dependency audit (blocking)
-        run: pip-audit --progress-spinner off
+        # GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow ImageMath division can crash; no fixed
+        # release yet (13.0.0 is the latest, last affected). OpenQZ never uses ImageMath (only
+        # Image and ImageOps in services/images.py). Remove the ignore once Pillow ships a fix.
+        run: pip-audit --progress-spinner off --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   frontend:
     runs-on: ubuntu-24.04

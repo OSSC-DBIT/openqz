@@ -4,5 +4,5 @@ Change PRIVACY_VERSION whenever the policy text changes in a way people should a
 everyone is then asked to tick the box once more, and their new acceptance is recorded.
 """
 
-PRIVACY_VERSION = "2026-11-22"
+PRIVACY_VERSION = "2026-12-18"
 PRIVACY_CONTACT = "osscdbit@gmail.com"

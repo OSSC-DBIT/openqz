@@ -1,6 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -54,6 +54,12 @@ class Settings(BaseSettings):
     db_pool_size: int = 5
     db_max_overflow: int = 5
     redis_url: str = "redis://redis:6379/0"
+
+    # Protected questions (services/protect.py): "widevine-test" = Google's free public Widevine
+    # test servers, so Android phones with hardware DRM show black screenshots (no uptime promise;
+    # any failure falls back to the split-frame canvas); "clearkey" = encrypted but decrypted in
+    # software (development and tests).
+    protect_drm: Literal["widevine-test", "clearkey"] = "widevine-test"
 
     # Contributors on the landing page come from this GitHub repository (blank = none).
     # A token is optional: it only raises GitHub's hourly limit.

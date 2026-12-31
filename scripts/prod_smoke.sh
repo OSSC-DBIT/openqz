@@ -31,9 +31,12 @@ if [ ! -f "$ENVF" ]; then
       -e "s/^SMTP_STARTTLS=.*/SMTP_STARTTLS=false/" \
       -e "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=prodtest-db-password/" \
       -e "s#^DATABASE_URL=.*#DATABASE_URL=postgresql+asyncpg://openqz:prodtest-db-password@db:5432/openqz#" \
+      -e "s#^DATA_KEY=.*#DATA_KEY=$(openssl rand -base64 32)#" \
       .env.example > "$ENVF"
   echo "wrote $ENVF"
 fi
+# an older $ENVF from before DATA_KEY was required (production refuses to start without it)
+grep -q '^DATA_KEY=.' "$ENVF" || { sed -i '/^DATA_KEY=/d' "$ENVF"; echo "DATA_KEY=$(openssl rand -base64 32)" >> "$ENVF"; }
 
 echo "== building production images"
 docker build -q --target runtime -t "$API_IMAGE" backend

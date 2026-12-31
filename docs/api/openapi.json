@@ -469,9 +469,19 @@
             "title": "Notify",
             "type": "boolean"
           },
+          "protect_questions": {
+            "default": false,
+            "title": "Protect Questions",
+            "type": "boolean"
+          },
           "release_mode": {
             "$ref": "#/components/schemas/ReleaseMode",
             "default": "immediate"
+          },
+          "require_camera": {
+            "default": false,
+            "title": "Require Camera",
+            "type": "boolean"
           },
           "require_fullscreen": {
             "default": true,
@@ -624,6 +634,17 @@
             ],
             "title": "Notify"
           },
+          "protect_questions": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Protect Questions"
+          },
           "release_mode": {
             "anyOf": [
               {
@@ -633,6 +654,17 @@
                 "type": "null"
               }
             ]
+          },
+          "require_camera": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Require Camera"
           },
           "require_fullscreen": {
             "anyOf": [
@@ -949,6 +981,34 @@
           "new_password"
         ],
         "title": "ChangePasswordIn",
+        "type": "object"
+      },
+      "ClearKeyIn": {
+        "properties": {
+          "kids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 8,
+            "title": "Kids",
+            "type": "array"
+          },
+          "type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Type"
+          }
+        },
+        "required": [
+          "kids"
+        ],
+        "title": "ClearKeyIn",
         "type": "object"
       },
       "ConfirmIn": {
@@ -2103,6 +2163,33 @@
         "title": "PasswordResetOut",
         "type": "object"
       },
+      "PlainIn": {
+        "properties": {
+          "plain": {
+            "title": "Plain",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "plain"
+        ],
+        "title": "PlainIn",
+        "type": "object"
+      },
+      "ProtectionIn": {
+        "properties": {
+          "level": {
+            "pattern": "^(hardware|software|fallback)$",
+            "title": "Level",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "ProtectionIn",
+        "type": "object"
+      },
       "QuestionIn": {
         "properties": {
           "answer": {
@@ -2633,6 +2720,11 @@
       "StartIn": {
         "description": "The pre-quiz checklist. Needed for a new attempt; resuming one ignores it.",
         "properties": {
+          "camera_ready": {
+            "default": false,
+            "title": "Camera Ready",
+            "type": "boolean"
+          },
           "checklist_accepted": {
             "default": false,
             "title": "Checklist Accepted",
@@ -3687,6 +3779,11 @@
             "title": "Notify",
             "type": "boolean"
           },
+          "protect_questions": {
+            "default": false,
+            "title": "Protect Questions",
+            "type": "boolean"
+          },
           "release_mode": {
             "$ref": "#/components/schemas/ReleaseMode"
           },
@@ -3701,6 +3798,11 @@
               }
             ],
             "title": "Released At"
+          },
+          "require_camera": {
+            "default": false,
+            "title": "Require Camera",
+            "type": "boolean"
           },
           "require_fullscreen": {
             "title": "Require Fullscreen",
@@ -5563,6 +5665,77 @@
         ]
       }
     },
+    "/api/v1/activity-assignments/{assignment_id}/students/{student_id}/plain-questions": {
+      "put": {
+        "description": "Let one student see protected questions as plain text (a screen reader cannot read the\nvideo), or take that back. An attempt in progress follows at its next question.",
+        "operationId": "set_plain_questions_api_v1_activity_assignments__assignment_id__students__student_id__plain_questions_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "student_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Student Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlainIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Plain Questions Api V1 Activity Assignments  Assignment Id  Students  Student Id  Plain Questions Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Plain Questions",
+        "tags": [
+          "results"
+        ]
+      }
+    },
     "/api/v1/admin/data/activities/{activity_id}/delete": {
       "post": {
         "description": "Delete an activity for good, with every assignment, attempt and live game of it.\n(A teacher's own Delete only archives an activity that students have attempted.)",
@@ -6329,6 +6502,216 @@
           }
         ],
         "summary": "Answer",
+        "tags": [
+          "play"
+        ]
+      }
+    },
+    "/api/v1/attempts/{attempt_id}/licence/clearkey": {
+      "post": {
+        "operationId": "licence_clearkey_api_v1_attempts__attempt_id__licence_clearkey_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClearKeyIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Licence Clearkey Api V1 Attempts  Attempt Id  Licence Clearkey Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Licence Clearkey",
+        "tags": [
+          "play"
+        ]
+      }
+    },
+    "/api/v1/attempts/{attempt_id}/licence/widevine": {
+      "post": {
+        "description": "Forward the phone's Widevine licence request to Google's test proxy, only while the\nattempt is in progress: a submitted or expired attempt gets no licence.",
+        "operationId": "licence_widevine_api_v1_attempts__attempt_id__licence_widevine_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Licence Widevine",
+        "tags": [
+          "play"
+        ]
+      }
+    },
+    "/api/v1/attempts/{attempt_id}/protect": {
+      "get": {
+        "description": "The attempt's content key and licence addresses (`drm` None: use the fallback).",
+        "operationId": "protect_config_api_v1_attempts__attempt_id__protect_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Protect Config Api V1 Attempts  Attempt Id  Protect Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Protect Config",
+        "tags": [
+          "play"
+        ]
+      }
+    },
+    "/api/v1/attempts/{attempt_id}/protection": {
+      "post": {
+        "description": "The device says how it showed the questions; the report keeps the weakest.",
+        "operationId": "protection_level_api_v1_attempts__attempt_id__protection_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "attempt_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Attempt Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProtectionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Protection Level",
         "tags": [
           "play"
         ]

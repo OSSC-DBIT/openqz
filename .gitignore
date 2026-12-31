@@ -35,3 +35,6 @@ tests/load/load-tokens.json
 
 # Walkthrough screen recordings (scripts/record_walkthrough.mjs)
 recordings/
+
+# camera proctoring runtime and models (pnpm models; fetched at build time, about 40 MB)
+frontend/public/mediapipe/
