@@ -25,7 +25,7 @@ function dueLabel(a: AssignmentInfo) {
 
 function Stat({ icon: Icon, label, value, hint }: { icon: typeof Users; label: string; value: string | number; hint?: string }) {
   return (
-    <Card className="flex flex-col items-start gap-2 !p-4 sm:flex-row sm:items-center sm:gap-4 sm:!p-5">
+    <Card className="flex flex-col items-start gap-2 !p-4 transition duration-300 ease-out hover:border-brand-500/55 hover:shadow-glow-soft sm:flex-row sm:items-center sm:gap-4 sm:!p-5">
       <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700 dark:text-brand-200">
         <Icon className="h-5 w-5" aria-hidden />
       </span>

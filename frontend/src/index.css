@@ -69,6 +69,8 @@
   --shadow-pop: 0 1px 2px 0 var(--shade-1);
   --shadow-pop-lg: 0 10px 30px -10px var(--shade-3);
   --shadow-glow: 0 6px 20px -8px rgb(214 23 127 / 0.55);
+  /* a faint brand halo, for cards that glow gently on hover */
+  --shadow-glow-soft: 0 0 0 1px rgb(214 23 127 / 0.18), 0 5px 22px -6px rgb(214 23 127 / 0.45);
 
   --animate-rise: rise 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-shimmer: shimmer 1.6s linear infinite;
