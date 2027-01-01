@@ -29,7 +29,7 @@ Sign in with your **email** and the temporary password from your slip, or with *
 Your **Home** page has:
 
 - one-tap **create** tiles (Quiz, Assignment, Poll, Flashcards) that open straight at the title step;
-- your numbers: classes you teach, activities assigned, how many are open now, and submissions so far;
+- your numbers: classes you teach, activities assigned, how many are open now, and submissions so far. Tap a number to see the list behind it: your classes with their subjects, everything assigned, what is open now, or submissions per activity (least submitted first). Tap an activity in the list to open its report;
 - **Recently assigned**, each with its classes, deadline (or join code for a room) and a submitted bar; tap one to open its report;
 - **My classes**: the sections and subjects the admin has mapped to you. If a class is missing, ask the OpenQZ admin to add the mapping.
 
